@@ -32,6 +32,7 @@ import org.r10r.ninjax.core.Secure;
 import org.r10r.ninjax.core.properties.NinjaProperties;
 import org.r10r.ninjax.core.server.NinjaLogo;
 import org.r10r.ninjax.core.server.NinjaRequestHandler;
+import org.r10r.ninjax.core.server.NinjaServer;
 import org.r10r.ninjax.core.server.ServerResponse;
 import org.r10r.ninjax.core.server.ServerSettings;
 
@@ -39,32 +40,33 @@ import org.r10r.ninjax.core.server.ServerSettings;
  * HTTP server on top of Jetty 12 (ee10 servlets). Handles requests exactly like NinjaHttpServer, both use the
  * NinjaRequestHandler of ninjax-core.
  *
- * The constructor starts the server and BLOCKS until Jetty stops.
+ * The constructor starts the server and returns as soon as it accepts requests. See {@link NinjaServer}.
  */
-public class NinjaJetty {
+public class NinjaJetty implements NinjaServer {
 
     private static final Logger logger = Logger.getLogger(NinjaJetty.class.getName());
 
     private final NinjaRequestHandler ninjaRequestHandler;
     private final ServerSettings settings;
+    private final Server server;
+    private final ServerConnector connector;
 
+    /**
+     * Starts the server and returns as soon as it accepts requests.
+     *
+     * @throws IllegalStateException if the server can't start, e.g. because the port is already in use
+     */
     public NinjaJetty(Router router, NinjaProperties ninjaProperties) {
         this.ninjaRequestHandler = new NinjaRequestHandler(router, ninjaProperties);
         this.settings = ServerSettings.from(ninjaProperties);
 
-        try {
-            start();
-        } catch (Exception exception) {
-            throw new IllegalStateException("Could not start Jetty on port " + settings.port(), exception);
-        }
-    }
-
-    private void start() throws Exception {
         NinjaLogo.print();
 
-        Server server = new Server(new QueuedThreadPool(200, 8));
+        this.server = new Server(new QueuedThreadPool(200, 8));
+        // stops the server on Ctrl+C / SIGTERM
+        server.setStopAtShutdown(true);
 
-        ServerConnector connector = new ServerConnector(server);
+        this.connector = new ServerConnector(server);
         connector.setPort(settings.port());
         server.addConnector(connector);
 
@@ -75,7 +77,35 @@ public class NinjaJetty {
         context.addFilter(new FilterHolder(new NinjaServletFilter()), "/*", null);
         server.setHandler(context);
 
-        server.start();
+        try {
+            server.start();
+        } catch (Exception e) {
+            stop();
+            throw new IllegalStateException("Could not start NinjaJetty on port " + settings.port(), e);
+        }
+        logger.log(Level.INFO, "NinjaJetty started on port {0}", "" + port());
+    }
+
+    @Override
+    public int port() {
+        return connector.getLocalPort();
+    }
+
+    @Override
+    public void stop() {
+        if (server.isStopped()) {
+            return;
+        }
+        try {
+            server.stop();
+            logger.log(Level.INFO, "NinjaJetty stopped");
+        } catch (Exception e) {
+            throw new IllegalStateException("Could not stop NinjaJetty", e);
+        }
+    }
+
+    @Override
+    public void join() throws InterruptedException {
         server.join();
     }
 

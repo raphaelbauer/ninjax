@@ -8,6 +8,7 @@ import org.r10r.ninjax.core.NinjaJavaLogging;
 import org.r10r.ninjax.core.Router;
 import org.r10r.ninjax.core.properties.NinjaProperties;
 import org.r10r.ninjax.core.server.NinjaHttpServer;
+import org.r10r.ninjax.core.server.NinjaServer;
 import org.r10r.ninjax.db.jdbi.NinjaJdbiImpl;
 import org.r10r.ninjax.db.hikari.NinjaDbHikariProvider;
 import org.r10r.ninjax.db.flyway.NinjaFlywayMigrator;
@@ -16,6 +17,8 @@ import org.r10r.ninjax.jetty.NinjaJetty;
 import org.r10r.ninjax.json.Json;
 
 public class TodoApplication {
+
+    public final NinjaServer server;
 
     public TodoApplication(MockableComponents mockableComponents) {
         NinjaJavaLogging.initialize();
@@ -43,28 +46,24 @@ public class TodoApplication {
         router.GET("/tasks.json").with(todoController::getTasksJson);
 
         // Server startup. Pick the server with the property ninja.server (default: jdk).
-        // Both servers block here until they are stopped.
-        var server = ninjaProperties.get("ninja.server").orElse("jdk");
-        try {
-            switch (server) {
-                case "jdk" -> new NinjaHttpServer(router, ninjaProperties);
-                case "jetty" -> new NinjaJetty(router, ninjaProperties);
-                default -> throw new IllegalArgumentException(
-                        "Unknown ninja.server '" + server + "'. Use 'jdk' or 'jetty'.");
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Failed to start server '" + server + "'", e);
-        }
+        // The constructors return as soon as the server accepts requests.
+        var serverName = ninjaProperties.get("ninja.server").orElse("jdk");
+        this.server = switch (serverName) {
+            case "jdk" -> new NinjaHttpServer(router, ninjaProperties);
+            case "jetty" -> new NinjaJetty(router, ninjaProperties);
+            default -> throw new IllegalArgumentException(
+                    "Unknown ninja.server '" + serverName + "'. Use 'jdk' or 'jetty'.");
+        };
     }
-    
+
     public TodoApplication() {
         this(MockableComponents.nothingMocked());
     }
 
-    public void main() {
-        new TodoApplication();
+    public static void main(String[] args) throws InterruptedException {
+        new TodoApplication().server.join();
     }
-    
+
 
     // For testing only
     public record MockableComponents(Optional<TaskService> taskService) {

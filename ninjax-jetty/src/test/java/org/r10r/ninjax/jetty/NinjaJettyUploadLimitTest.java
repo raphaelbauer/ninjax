@@ -4,7 +4,6 @@ import static com.google.common.truth.Truth.assertThat;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Result;
@@ -23,14 +23,13 @@ class NinjaJettyUploadLimitTest {
     private static final int MAX_UPLOAD_BYTES = 1024;
     private static final String BOUNDARY = "boundary123";
 
-    private static int port;
+    private static NinjaJetty server;
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @BeforeAll
     static void startJetty() throws Exception {
-        port = findFreePort();
         var properties = new NinjaProperties(Map.of(
-                "ninja.port", String.valueOf(port),
+                "ninja.port", "0", // the operating system picks a free port
                 "ninja.http.maxUploadBytes", String.valueOf(MAX_UPLOAD_BYTES),
                 "application.secret", "RHwx0fWz73AlJx1fulfkrYKL5Yo7t8F1H8xUajByE28="));
 
@@ -44,12 +43,12 @@ class NinjaJettyUploadLimitTest {
                 throw new UncheckedIOException(e);
             }
         });
+        server = new NinjaJetty(router, properties);
+    }
 
-        // NinjaJetty blocks in its constructor until the server stops.
-        Thread serverThread = new Thread(() -> new NinjaJetty(router, properties));
-        serverThread.setDaemon(true);
-        serverThread.start();
-        waitForServer();
+    @AfterAll
+    static void stopServer() {
+        server.stop();
     }
 
     @Test
@@ -147,7 +146,7 @@ class NinjaJettyUploadLimitTest {
     }
 
     private HttpResponse<String> post(String path, String contentType, HttpRequest.BodyPublisher body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + path))
                 .header("Content-Type", contentType)
                 .timeout(Duration.ofSeconds(10))
                 .POST(body)
@@ -161,22 +160,5 @@ class NinjaJettyUploadLimitTest {
                 + "Content-Type: application/octet-stream\r\n\r\n";
         String tail = "\r\n--" + BOUNDARY + "--\r\n";
         return (head + "x".repeat(fileSize) + tail).getBytes(StandardCharsets.ISO_8859_1);
-    }
-
-    private static int findFreePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
-    }
-
-    private static void waitForServer() throws InterruptedException {
-        for (int i = 0; i < 100; i++) {
-            try (var socket = new java.net.Socket("localhost", port)) {
-                return;
-            } catch (IOException notYetStarted) {
-                Thread.sleep(50);
-            }
-        }
-        throw new IllegalStateException("Jetty did not start on port " + port);
     }
 }

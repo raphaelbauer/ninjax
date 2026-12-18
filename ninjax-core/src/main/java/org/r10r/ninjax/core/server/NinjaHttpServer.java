@@ -12,7 +12,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.r10r.ninjax.core.Router;
@@ -22,7 +24,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
  * HTTP server on top of the JDK's built-in HttpServer (com.sun.net.httpserver): no Jetty, no Servlet API, no
  * external dependencies. Each request runs on its own virtual thread.
  *
- * The constructor starts the server and BLOCKS (like Jetty's join) until stop() is called or the JVM shuts down.
+ * The constructor starts the server and returns as soon as it accepts requests. See {@link NinjaServer}.
  *
  * Settings: see {@link ServerSettings}. The two timeouts (ninja.http.maxRequestTimeSeconds and
  * ninja.http.maxResponseTimeSeconds) are enforced by the JDK server itself, which only knows the JVM wide system
@@ -30,7 +32,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
  * first JDK HttpServer of the JVM is created, so NinjaHttpServer sets them right before that. If you pass
  * -Dsun.net.httpserver.maxReqTime / maxRspTime yourself, those win.
  */
-public class NinjaHttpServer {
+public class NinjaHttpServer implements NinjaServer {
 
     private static final Logger logger = Logger.getLogger(NinjaHttpServer.class.getName());
 
@@ -39,46 +41,41 @@ public class NinjaHttpServer {
 
     private final NinjaRequestHandler ninjaRequestHandler;
     private final ServerSettings settings;
+    private final HttpServer server;
+    private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
-    private volatile HttpServer server;
+    // stops the server on Ctrl+C / SIGTERM
+    private final Thread shutdownHook = Thread.ofPlatform().unstarted(this::stop);
+    private final AtomicBoolean stopped = new AtomicBoolean(false);
     private final CountDownLatch stopLatch = new CountDownLatch(1);
 
     /**
-     * Starts the server and BLOCKS until stop() is called or the JVM is shutting down.
+     * Starts the server and returns as soon as it accepts requests.
+     *
+     * @throws IllegalStateException if the server can't start, e.g. because the port is already in use
      */
     public NinjaHttpServer(Router router, NinjaProperties ninjaProperties) {
         this.ninjaRequestHandler = new NinjaRequestHandler(router, ninjaProperties);
         this.settings = ServerSettings.from(ninjaProperties);
 
-        try {
-            start();
-            stopLatch.await();
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not start the server on port " + settings.port(), e);
-        } catch (InterruptedException e) {
-            stop();
-            Thread.currentThread().interrupt();
-        }
-    }
-
-    private void start() throws IOException {
         NinjaLogo.print();
 
         // Must happen before HttpServer.create(...): the JDK reads these properties only once.
         applyJdkHttpServerTimeouts(settings.maxRequestTimeSeconds(), settings.maxResponseTimeSeconds());
 
-        HttpServer httpServer = HttpServer.create(new InetSocketAddress(settings.port()), 0);
-        httpServer.createContext("/", new ConcurrencyLimitHandler(settings.maxConcurrentRequests(), new NinjaHandler()));
-        httpServer.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-        httpServer.start();
-        this.server = httpServer;
+        try {
+            this.server = HttpServer.create(new InetSocketAddress(settings.port()), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not start NinjaHttpServer on port " + settings.port(), e);
+        }
+        server.createContext("/", new ConcurrencyLimitHandler(settings.maxConcurrentRequests(), new NinjaHandler()));
+        server.setExecutor(executor);
+        server.start();
+        Runtime.getRuntime().addShutdownHook(shutdownHook);
 
         logger.log(Level.INFO, "NinjaHttpServer started on port {0} (maxConcurrentRequests={1}, maxReqTime={2}s, maxRspTime={3}s)",
-                new Object[]{"" + settings.port(), "" + settings.maxConcurrentRequests(),
+                new Object[]{"" + port(), "" + settings.maxConcurrentRequests(),
                     System.getProperty(JDK_MAX_REQUEST_TIME_PROPERTY), System.getProperty(JDK_MAX_RESPONSE_TIME_PROPERTY)});
-
-        // releases the blocking constructor on Ctrl+C / SIGTERM
-        Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(this::stop));
     }
 
     /**
@@ -96,16 +93,33 @@ public class NinjaHttpServer {
         }
     }
 
+    @Override
+    public int port() {
+        return server.getAddress().getPort();
+    }
+
     /**
-     * Stops accepting new requests. Running exchanges get a grace period of one second.
+     * Stops accepting new requests. Running requests get up to one second to finish.
      */
+    @Override
     public void stop() {
-        HttpServer httpServer = this.server;
-        if (httpServer != null) {
-            httpServer.stop(1);
+        if (!stopped.compareAndSet(false, true)) {
+            return;
+        }
+        server.stop(1);
+        executor.shutdown();
+        try {
+            Runtime.getRuntime().removeShutdownHook(shutdownHook);
+        } catch (IllegalStateException shutdownInProgress) {
+            // stop() is running in the shutdown hook itself
         }
         stopLatch.countDown();
         logger.log(Level.INFO, "NinjaHttpServer stopped");
+    }
+
+    @Override
+    public void join() throws InterruptedException {
+        stopLatch.await();
     }
 
     private final class NinjaHandler implements HttpHandler {

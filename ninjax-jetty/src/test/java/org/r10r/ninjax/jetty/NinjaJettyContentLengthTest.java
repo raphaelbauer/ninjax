@@ -3,35 +3,30 @@ package org.r10r.ninjax.jetty;
 import static com.google.common.truth.Truth.assertThat;
 
 import java.io.IOException;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Result;
 import org.r10r.ninjax.core.Router;
 import org.r10r.ninjax.core.properties.NinjaProperties;
 
-
 /**
  * Starts a real NinjaJetty, because only the server decides between Content-Length and chunked encoding.
  */
 class NinjaJettyContentLengthTest {
 
-    private static int port;
+    private static NinjaJetty server;
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @BeforeAll
     static void startServer() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
         var properties = new NinjaProperties(Map.of(
-                "ninja.port", String.valueOf(port),
+                "ninja.port", "0", // the operating system picks a free port
                 "application.secret", "RHwx0fWz73AlJx1fulfkrYKL5Yo7t8F1H8xUajByE28="));
 
         var router = new Router();
@@ -46,27 +41,19 @@ class NinjaJettyContentLengthTest {
                     }
                 })
                 .build());
+        server = new NinjaJetty(router, properties);
+    }
 
-        // The server blocks in its constructor until it is stopped.
-        Thread serverThread = new Thread(() -> new NinjaJetty(router, properties));
-        serverThread.setDaemon(true);
-        serverThread.start();
-
-        for (int i = 0; i < 100; i++) {
-            try (Socket ignored = new Socket("localhost", port)) {
-                return;
-            } catch (IOException notYetStarted) {
-                Thread.sleep(50);
-            }
-        }
-        throw new IllegalStateException("Server did not start on port " + port);
+    @AfterAll
+    static void stopServer() {
+        server.stop();
     }
 
     @Test
     void unknownPath_isAnswered404_withTheSameHeadersAsTheJdkServer() throws Exception {
         // when
         HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/does-not-exist")).build(),
+                HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/does-not-exist")).build(),
                 HttpResponse.BodyHandlers.ofString());
 
         // then
@@ -109,7 +96,7 @@ class NinjaJettyContentLengthTest {
     }
 
     private HttpResponse<String> get(String path) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + path)).GET().build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 }

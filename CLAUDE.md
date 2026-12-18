@@ -96,7 +96,7 @@ public class TodoApplication {
     final private NinjaFlywayMigrator migrator =
         new NinjaFlywayMigrator(datasourceExtractor.get());
     public final Router router = new Router();
-    public final NinjaHttpServer server = new NinjaHttpServer(router, ninjaProperties); // or NinjaJetty
+    public final NinjaServer server = new NinjaHttpServer(router, ninjaProperties); // or NinjaJetty
 }
 ```
 
@@ -328,7 +328,7 @@ Application configuration lives in `conf/application.conf` on the classpath (pro
 - `application.secret` - Secret key for JWT session signing (base64-encoded)
 
 **Optional Properties:**
-- `ninja.port` - HTTP server port (default: 8080)
+- `ninja.port` - HTTP server port (default: 8080). `0` lets the OS pick a free port, `server.port()` tells which (for tests)
 - `ninja.http.maxUploadBytes` - Max request body size, 413 beyond (default: 10485760)
 - `ninja.http.maxInMemoryBytes` - Max size of a multipart text field (kept in memory), 413 beyond. Files always go to temp files (default: 10485760)
 - `ninja.http.maxConcurrentRequests` - Max requests processed at once, 503 beyond (default: 1000)
