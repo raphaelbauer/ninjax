@@ -2,75 +2,87 @@ package org.r10r.ninjax.core;
 
 import java.text.MessageFormat;
 import java.util.Arrays;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
+import java.util.Optional;
 import java.util.ResourceBundle;
-import org.r10r.ninjax.core.properties.NinjaProperties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.r10r.ninjax.core.properties.NinjaProperties;
 
+/**
+ * Translated messages from the resource bundles "messages" (messages.properties, messages_de.properties, ...).
+ *
+ * <p>The languages are configured with {@code application.languages=en,de}. The first one is the default.
+ * A request for "en-US" uses "en" if there is no "en-US". Anything unknown uses the default language.
+ */
 public class NinjaMessages {
 
     private static final Logger logger = Logger.getLogger(NinjaMessages.class.getName());
 
     private static final String APPLICATION_LANGUAGES = "application.languages";
     private static final String BASE_NAME = "messages";
+
+    // Without this, ResourceBundle falls back to the JVM's default locale. On a server with default
+    // locale "de", an English user would then get German messages instead of the base messages.properties.
+    private static final ResourceBundle.Control NO_JVM_LOCALE_FALLBACK =
+            ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_DEFAULT);
+
     private final Map<Locale, ResourceBundle> bundles;
     private final Locale defaultLocale;
 
     public NinjaMessages(NinjaProperties ninjaProperties) {
-
         List<Locale> supportedLocales = ninjaProperties.get(APPLICATION_LANGUAGES)
                 .map(s -> Arrays.stream(s.split(","))
-                .map(String::trim)
-                .filter(e -> !e.isEmpty())
-                .map(l -> Locale.of(l))
-                .toList()).orElseThrow(() -> new RuntimeException("Cannot find key " + APPLICATION_LANGUAGES + " in your application.conf. Please add a line similar to '" + APPLICATION_LANGUAGES + "=en,de'"));
+                        .map(String::trim)
+                        .filter(e -> !e.isEmpty())
+                        .map(tag -> Locale.forLanguageTag(tag.replace('_', '-')))
+                        .toList())
+                .filter(locales -> !locales.isEmpty())
+                .orElseThrow(() -> new RuntimeException("Cannot find key " + APPLICATION_LANGUAGES
+                        + " in your application.conf. Please add a line similar to '" + APPLICATION_LANGUAGES + "=en,de'"));
 
         this.defaultLocale = supportedLocales.getFirst();
 
-        var modifiableBundle = new HashMap<Locale, ResourceBundle>();
-
-        // Load and cache ResourceBundles for all supported locales
+        Map<Locale, ResourceBundle> loadedBundles = new LinkedHashMap<>();
         for (Locale locale : supportedLocales) {
-            ResourceBundle bundle = ResourceBundle.getBundle(BASE_NAME, locale);
-            modifiableBundle.put(locale, bundle);
+            loadedBundles.put(locale, ResourceBundle.getBundle(BASE_NAME, locale, NO_JVM_LOCALE_FALLBACK));
         }
-
-        // Always ensure fallback is loaded
-        if (!modifiableBundle.containsKey(defaultLocale)) {
-            modifiableBundle.put(defaultLocale, ResourceBundle.getBundle(BASE_NAME, defaultLocale));
-        }
-
-        bundles = Map.copyOf(modifiableBundle);
-
+        this.bundles = Map.copyOf(loadedBundles);
     }
 
+    /**
+     * @return the message for key in the given locale (or the default language), formatted with params.
+     *         Returns the key itself if no messages file contains it.
+     */
     public String getMessage(String key, Locale locale, Object... params) {
-        // Try requested locale
-        ResourceBundle bundle = bundles.getOrDefault(locale, bundles.get(defaultLocale));
+        Optional<String> pattern = find(bundleFor(locale), key)
+                .or(() -> find(bundles.get(defaultLocale), key));
 
-        String pattern;
-        try {
-            pattern = bundle.getString(key);
-        } catch (MissingResourceException e) {
-            // Try to fallback to English if not already there
-            if (locale != defaultLocale) {
-                try {
-                    pattern = bundles.get(defaultLocale).getString(key);
-                } catch (MissingResourceException ex) {
-                    logger.log(Level.WARNING, "Cannot find key in your translation messages file. That's something you should look into.", ex);
-                    return key;
-                }
-            } else {
-                logger.log(Level.WARNING, "Cannot find key in your translation messages file. That's something you should look into.");
-                return key;
-            }
+        if (pattern.isEmpty()) {
+            logger.log(Level.WARNING, "Cannot find key ''{0}'' in your messages files. That''s something you should look into.", key);
+            return key;
         }
-        return MessageFormat.format(pattern, params);
+        return new MessageFormat(pattern.get(), locale).format(params);
+    }
+
+    private ResourceBundle bundleFor(Locale locale) {
+        ResourceBundle exactMatch = bundles.get(locale);
+        if (exactMatch != null) {
+            return exactMatch;
+        }
+        return bundles.getOrDefault(Locale.of(locale.getLanguage()), bundles.get(defaultLocale));
+    }
+
+    private static Optional<String> find(ResourceBundle bundle, String key) {
+        try {
+            return Optional.of(bundle.getString(key));
+        } catch (MissingResourceException e) {
+            return Optional.empty();
+        }
     }
 
 }

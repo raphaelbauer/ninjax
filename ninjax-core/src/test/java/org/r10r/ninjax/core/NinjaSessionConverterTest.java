@@ -51,6 +51,7 @@ public class NinjaSessionConverterTest {
 
         // then
         assertThat(exception.getMessage()).contains("too weak");
+        assertThat(exception.getMessage()).contains("'mvn ninjax:generateSecret'");
     }
 
     @Test
@@ -91,6 +92,7 @@ public class NinjaSessionConverterTest {
 
         // then
         assertThat(exception.getMessage()).contains("Missing key");
+        assertThat(exception.getMessage()).contains("'mvn ninjax:generateSecret'");
     }
 
     @Test

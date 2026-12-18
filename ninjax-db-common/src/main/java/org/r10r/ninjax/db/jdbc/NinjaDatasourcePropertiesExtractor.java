@@ -2,120 +2,125 @@ package org.r10r.ninjax.db.jdbc;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import org.r10r.ninjax.core.properties.NinjaProperties;
-    
- public class NinjaDatasourcePropertiesExtractor {
 
-    private final String DATASOURCE_PREFIX = "application.datasource";
-    private final String DATASOURCE_URL = "url";
-    private final String DATASOURCE_USERNAME = "username";
-    private final String DATASOURCE_PASSWORD = "password";
-    private final String DATASOURCE_DRIVER = "driver";
+/**
+ * Reads all datasources from the properties. A datasource "default" looks like this:
+ *
+ * <pre>
+ * application.datasource.default.url=jdbc:h2:./tmp_db
+ * application.datasource.default.username=sa
+ * application.datasource.default.password=
+ * application.datasource.default.driver=org.h2.Driver              (optional)
+ * application.datasource.default.migration.enabled=true            (optional)
+ * application.datasource.default.migration.username=sa             (optional, default: username)
+ * application.datasource.default.migration.password=               (optional, default: password)
+ * application.datasource.default.hikari.maximumPoolSize=10         (optional, any other key)
+ * </pre>
+ *
+ * Every key with a ".url" directly after the name defines a datasource. Names must not contain dots.
+ */
+public class NinjaDatasourcePropertiesExtractor {
 
-    private final String DATASOURCE_MIGRATION_ENABLED = "migration.enabled";
-    private final String DATASOURCE_MIGRATION_USERNAME = "migration.username";
-    private final String DATASOURCE_MIGRATION_PASSWORD = "migration.password";
-    
+    private static final String DATASOURCE_PREFIX = "application.datasource.";
+    private static final String DATASOURCE_URL = "url";
+    private static final String DATASOURCE_USERNAME = "username";
+    private static final String DATASOURCE_PASSWORD = "password";
+    private static final String DATASOURCE_DRIVER = "driver";
+
+    private static final String DATASOURCE_MIGRATION_ENABLED = "migration.enabled";
+    private static final String DATASOURCE_MIGRATION_USERNAME = "migration.username";
+    private static final String DATASOURCE_MIGRATION_PASSWORD = "migration.password";
+
     private final NinjaProperties ninjaProperties;
-    
 
     public NinjaDatasourcePropertiesExtractor(NinjaProperties ninjaProperties) {
         this.ninjaProperties = ninjaProperties;
     }
 
-
     public NinjaDatasourcesProperties get() {
-        List<NinjaDatasourceProperties> ninjaDatasourceConfigs = getDatasources(ninjaProperties);
-        return new NinjaDatasourcesProperties(ninjaDatasourceConfigs);
+        List<NinjaDatasourceProperties> datasources = new ArrayList<>();
+        for (String datasourceName : findDatasourceNames(ninjaProperties.getAllProperties())) {
+            datasources.add(extractDatasource(datasourceName));
+        }
+        return new NinjaDatasourcesProperties(datasources);
     }
 
-    private List<NinjaDatasourceProperties> getDatasources(NinjaProperties ninjaProperties) {
-        Map<String, String> properties = ninjaProperties.getAllProperties();
-
-        Set<String> datasourceNames = new HashSet<>();
-
-        // filter datasources from application config
-        for (Map.Entry<String, String> entrySet : properties.entrySet()) {
-            if (((String) entrySet.getKey()).startsWith(DATASOURCE_PREFIX) && ((String) entrySet.getKey()).endsWith(DATASOURCE_URL)) {
-                String withoutPrefix = ((String) entrySet.getKey()).split(DATASOURCE_PREFIX + ".")[1];
-                String datasourceName = withoutPrefix.split("." + DATASOURCE_URL)[0];
-                datasourceNames.add(datasourceName);
+    /**
+     * Sorted, so the datasources always come in the same order.
+     */
+    private static Set<String> findDatasourceNames(Map<String, String> properties) {
+        String urlSuffix = "." + DATASOURCE_URL;
+        Set<String> datasourceNames = new TreeSet<>();
+        for (String key : properties.keySet()) {
+            if (key.startsWith(DATASOURCE_PREFIX) && key.endsWith(urlSuffix)) {
+                String name = key.substring(DATASOURCE_PREFIX.length(), key.length() - urlSuffix.length());
+                if (!name.isEmpty() && !name.contains(".")) {
+                    datasourceNames.add(name);
+                }
             }
         }
+        return datasourceNames;
+    }
 
-        // assemble the datasources in a nice way, so we can build datasources from it
-        List<NinjaDatasourceProperties> ninjaDatasources = new ArrayList<>();
-        for (String datasourceName : datasourceNames) {
-            
-            String name = datasourceName;
-            var driverOpt = ninjaProperties.get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_DRIVER);
-            
-            // datasource
-            String jdbcUrl = ninjaProperties.get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_URL).orElseThrow();
-            String username = ninjaProperties.get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_USERNAME).orElseThrow();
-            String password = ninjaProperties.get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_PASSWORD).orElseThrow();
+    private NinjaDatasourceProperties extractDatasource(String datasourceName) {
+        String jdbcUrl = required(datasourceName, DATASOURCE_URL);
+        String username = required(datasourceName, DATASOURCE_USERNAME);
+        String password = required(datasourceName, DATASOURCE_PASSWORD);
 
+        return new NinjaDatasourceProperties(
+                datasourceName,
+                optional(datasourceName, DATASOURCE_DRIVER),
+                jdbcUrl,
+                username,
+                password,
+                extractMigrationConfiguration(datasourceName, username, password),
+                allPropertiesOf(datasourceName));
+    }
 
-            Optional<NinjaDatasourceProperties.MigrationConfiguration> migrationConfiguration = determineMigrationConfguration(datasourceName, username, password);
-
-            Map<String, String> allProperties = getAllPropertiesOfThisDatasource(datasourceName, properties);
-                    
-            NinjaDatasourceProperties ninjaDatasourceConfig = new NinjaDatasourceProperties(
-                    name,
-                    driverOpt,
-                    jdbcUrl,
-                    username,
-                    password,
-                    migrationConfiguration,
-                    allProperties
-            );
-            ninjaDatasources.add(ninjaDatasourceConfig);
+    private Optional<NinjaDatasourceProperties.MigrationConfiguration> extractMigrationConfiguration(
+            String datasourceName, String username, String password) {
+        boolean migrationEnabled = optional(datasourceName, DATASOURCE_MIGRATION_ENABLED)
+                .map(Boolean::parseBoolean)
+                .orElse(false);
+        if (!migrationEnabled) {
+            return Optional.empty();
         }
 
-        return ninjaDatasources;
-
+        // fall back to the username/password of the datasource
+        String migrationUsername = optional(datasourceName, DATASOURCE_MIGRATION_USERNAME).orElse(username);
+        String migrationPassword = optional(datasourceName, DATASOURCE_MIGRATION_PASSWORD).orElse(password);
+        return Optional.of(new NinjaDatasourceProperties.MigrationConfiguration(migrationUsername, migrationPassword));
     }
-    
-    private Optional<NinjaDatasourceProperties.MigrationConfiguration> determineMigrationConfguration(String datasourceName, String username, String password) {
-        boolean migrationEnabled = ninjaProperties
-                .get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_MIGRATION_ENABLED)
-                .map(v -> Boolean.valueOf(v))
-                .orElse(Boolean.FALSE);
 
-        Optional<NinjaDatasourceProperties.MigrationConfiguration> migrationConfiguration;
-        if (migrationEnabled) {
-            // fallback to username/password configured in datasource
-            String migrationUsername = ninjaProperties.get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_MIGRATION_USERNAME).orElse(username);
-            String migrationPassword = ninjaProperties.get(DATASOURCE_PREFIX + "." + datasourceName + "." + DATASOURCE_MIGRATION_PASSWORD).orElse(password);
-
-            migrationConfiguration = Optional.of(new NinjaDatasourceProperties.MigrationConfiguration(migrationUsername, migrationPassword));
-        } else {
-            migrationConfiguration = Optional.empty();
-        }
-        
-        return migrationConfiguration;
-    }
-    
-    
-    private Map<String, String> getAllPropertiesOfThisDatasource(String datasourceName, Map<String, String> properties) {
-        
-        Map<String, String> theseProperties = new HashMap();
-        
-        properties.entrySet().forEach(entry -> {
-            String key = (String) entry.getKey();
-            if (key.startsWith(DATASOURCE_PREFIX + "." + datasourceName)) {
-                String keyWithoutDatasourceNamePrefix = key.split(DATASOURCE_PREFIX + "." + datasourceName + ".")[1];
-                
-                theseProperties.put(keyWithoutDatasourceNamePrefix, (String) entry.getValue());
+    /**
+     * All properties of this datasource without the "application.datasource.NAME." prefix,
+     * e.g. "hikari.maximumPoolSize".
+     */
+    private Map<String, String> allPropertiesOf(String datasourceName) {
+        String prefix = DATASOURCE_PREFIX + datasourceName + ".";
+        Map<String, String> datasourceProperties = new HashMap<>();
+        ninjaProperties.getAllProperties().forEach((key, value) -> {
+            if (key.startsWith(prefix)) {
+                datasourceProperties.put(key.substring(prefix.length()), value);
             }
         });
+        return Map.copyOf(datasourceProperties);
+    }
 
-        return Map.copyOf(theseProperties);
+    private Optional<String> optional(String datasourceName, String key) {
+        return ninjaProperties.get(DATASOURCE_PREFIX + datasourceName + "." + key);
+    }
+
+    private String required(String datasourceName, String key) {
+        String fullKey = DATASOURCE_PREFIX + datasourceName + "." + key;
+        return ninjaProperties.get(fullKey).orElseThrow(() -> new IllegalStateException(
+                "Missing '" + fullKey + "' in conf/application.conf. Every datasource needs a url, username and password."));
     }
 
 }

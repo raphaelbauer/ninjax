@@ -22,6 +22,9 @@ import org.jdbi.v3.core.Jdbi;
 
 public interface NinjaJdbi {
     
-    public Jdbi getJdbi(String datasourceName);
+    /**
+     * @throws IllegalArgumentException if there is no datasource with this name
+     */
+    Jdbi getJdbi(String datasourceName);
 
 }
