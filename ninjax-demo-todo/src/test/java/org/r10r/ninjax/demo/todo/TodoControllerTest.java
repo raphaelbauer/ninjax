@@ -12,14 +12,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Request;
 import org.r10r.ninjax.core.Result;
-import java.util.*;
-import org.mockito.Mockito;
 import org.r10r.ninjax.json.Json;
 import org.r10r.ninjax.test.TestRequest;
 
 /**
- * Unit tests for TodoController. Uses a fake TaskService to avoid database
- * dependencies.
+ * Unit tests for TodoController. Uses a real TaskService on an in-memory database.
  */
 class TodoControllerTest {
 
@@ -29,9 +26,8 @@ class TodoControllerTest {
     @BeforeEach
     void setUp() {
         // given
-        var json = new Json();
-        taskService = Mockito.mock(TaskService.class);
-        controller = new TodoController(taskService, json);
+        taskService = new TaskService(TestDatabase.taskRepository());
+        controller = new TodoController(taskService, new Json());
     }
 
     // showTasks endpoint
@@ -52,9 +48,8 @@ class TodoControllerTest {
     void showTasks_whenTasksExist_returns200WithHtmlContent() {
 
         // given
-        Mockito.when(taskService.findAny()).thenReturn(List.of(
-                new Task(1L, "title", "descriptio", LocalDateTime.now(), true),
-                new Task(2L, "title", "descriptio", LocalDateTime.now(), true)));
+        taskService.create(new Task(null, "title 1", "", LocalDateTime.now(), true));
+        taskService.create(new Task(null, "title 2", "", LocalDateTime.now(), false));
 
         Request request = TestRequest.basic();
 
@@ -69,9 +64,8 @@ class TodoControllerTest {
 
     @Test
     void showTasks_whenServiceFails_doesNotLeakExceptionMessage() {
-        // given
-        Mockito.when(taskService.findAny())
-                .thenThrow(new RuntimeException("Table \"TASKS\" not found; SQL statement: SELECT secret_column"));
+        // given a database without tables: the SQL error message names tables and columns
+        controller = new TodoController(new TaskService(TestDatabase.taskRepositoryWithoutTables()), new Json());
         Request request = TestRequest.basic();
 
         // when

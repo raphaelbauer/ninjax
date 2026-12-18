@@ -33,10 +33,10 @@ public class NinjaJdbiImpl implements NinjaJdbi {
 
         Map<String, Jdbi> map = new HashMap<>();
 
-        for (NinjaDatasource ninjaDatasource : ninjaDatasources.getDatasources()) {
-            Jdbi jdbi = Jdbi.create(ninjaDatasource.getDataSource());
+        for (NinjaDatasource ninjaDatasource : ninjaDatasources.datasources()) {
+            Jdbi jdbi = Jdbi.create(ninjaDatasource.dataSource());
             jdbi.installPlugin(new SqlObjectPlugin());
-            map.put(ninjaDatasource.getName(), jdbi);
+            map.put(ninjaDatasource.name(), jdbi);
             
         }
 

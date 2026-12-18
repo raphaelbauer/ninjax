@@ -2,25 +2,21 @@ package org.r10r.ninjax.db.jdbc;
 
 import java.util.List;
 
+public record NinjaDatasources(List<NinjaDatasource> datasources) {
 
-public class NinjaDatasources {
-
-    private final List<NinjaDatasource> ninjaDatasources;
-
-    public NinjaDatasources(List<NinjaDatasource> datasources) {
-        this.ninjaDatasources = List.copyOf(datasources);
+    public NinjaDatasources {
+        datasources = List.copyOf(datasources);
     }
 
-    public List<NinjaDatasource> getDatasources() {
-        return ninjaDatasources;
-    }
-
+    /**
+     * @throws IllegalArgumentException if there is no datasource with this name
+     */
     public NinjaDatasource getDatasource(String name) {
-        return ninjaDatasources
-                .stream()
-                .filter(n -> n.getName().equals(name))
+        return datasources.stream()
+                .filter(datasource -> datasource.name().equals(name))
                 .findFirst()
-                .orElseThrow(() -> new RuntimeException("Datasource " + name + " not found. Make sure it is configured in application.conf."));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Datasource " + name + " not found. Make sure it is configured in application.conf."));
     }
-    
+
 }

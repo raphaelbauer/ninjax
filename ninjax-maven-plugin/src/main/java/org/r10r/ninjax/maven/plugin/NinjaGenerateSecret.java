@@ -6,7 +6,7 @@ import java.util.Base64;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
-import org.r10r.ninjax.core.NinjaConstants;
+import org.r10r.ninjax.core.NinjaSessionConverter;
 
 @Mojo(name = "generateSecret", defaultPhase = LifecyclePhase.NONE, threadSafe = true)
 public class NinjaGenerateSecret extends AbstractMojo {
@@ -19,7 +19,7 @@ public class NinjaGenerateSecret extends AbstractMojo {
 
             String secretString = Base64.getEncoder().encodeToString(keyBytes);
 
-            getLog().info("Generated HS256 secret that is useful as '" + NinjaConstants.NINJA_APPLICATION_SECRET_KEY + "':");
+            getLog().info("Generated HS256 secret that is useful as '" + NinjaSessionConverter.APPLICATION_SECRET_KEY + "':");
             getLog().info(secretString);
         } catch (Exception e) {
             getLog().error("Failed to generate HS256 secret", e);

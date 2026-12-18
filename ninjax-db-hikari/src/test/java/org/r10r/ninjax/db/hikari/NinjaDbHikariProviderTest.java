@@ -26,8 +26,8 @@ class NinjaDbHikariProviderTest {
                 List.of(h2InMemory("hikariSamePools", Map.of()))))) {
 
             // when
-            var first = provider.get().getDatasource("hikariSamePools").getDataSource();
-            var second = provider.get().getDatasource("hikariSamePools").getDataSource();
+            var first = provider.get().getDatasource("hikariSamePools").dataSource();
+            var second = provider.get().getDatasource("hikariSamePools").dataSource();
 
             // then no second pool was created
             assertThat(second).isSameInstanceAs(first);
@@ -45,8 +45,8 @@ class NinjaDbHikariProviderTest {
         provider.close();
 
         // then
-        for (var datasource : provider.get().getDatasources()) {
-            assertThat(((HikariDataSource) datasource.getDataSource()).isClosed()).isTrue();
+        for (var datasource : provider.get().datasources()) {
+            assertThat(((HikariDataSource) datasource.dataSource()).isClosed()).isTrue();
         }
     }
 
@@ -57,7 +57,7 @@ class NinjaDbHikariProviderTest {
                 h2InMemory("hikariProperties", Map.of("hikari.maximumPoolSize", "3", "url", "ignored")))))) {
 
             // when
-            var pool = (HikariDataSource) provider.get().getDatasource("hikariProperties").getDataSource();
+            var pool = (HikariDataSource) provider.get().getDatasource("hikariProperties").dataSource();
 
             // then
             assertThat(pool.getMaximumPoolSize()).isEqualTo(3);

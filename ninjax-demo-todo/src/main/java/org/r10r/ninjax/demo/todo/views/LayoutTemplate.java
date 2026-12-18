@@ -1,7 +1,6 @@
 package org.r10r.ninjax.demo.todo.views;
 
 import java.util.Map;
-import java.util.Optional;
 import org.r10r.ninjax.htmltemplate.NinjaHtmlTemplate;
 import org.r10r.ninjax.htmltemplate.NinjaHtmlTemplateTool;
 

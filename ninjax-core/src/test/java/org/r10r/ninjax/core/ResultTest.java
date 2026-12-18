@@ -303,7 +303,7 @@ class ResultTest {
         assertThat(redirect.headers()).containsEntry("X-Custom", List.of("1"));
         assertThat(redirect.cookies()).containsExactly(cookie);
         assertThat(redirect.ninjaSessionState()).isInstanceOf(Result.Exists.class);
-        assertThat(((Result.Exists) redirect.ninjaSessionState()).getSession()).isEqualTo(session);
+        assertThat(((Result.Exists) redirect.ninjaSessionState()).session()).isEqualTo(session);
 
         assertThat(notFound.status()).isEqualTo(Result.SC_404_NOT_FOUND);
         assertThat(notFound.contentType()).isEqualTo(Result.TEXT_HTML);

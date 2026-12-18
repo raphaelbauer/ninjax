@@ -14,8 +14,7 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   maven-plugin-plugin) and the demo pom (`exec-maven-plugin`).
 - Look up the latest stable versions straight from Maven Central metadata, e.g.
   `curl -s https://repo.maven.apache.org/maven2/org/jdbi/jdbi3-core/maven-metadata.xml`.
-  Filter out alpha/beta/RC/M versions. Sort with `sort -V`, but filter Guava to `-jre` versions first
-  (old `r07`-style versions sort last otherwise).
+  Filter out alpha/beta/RC/M versions. Sort with `sort -V`.
 - **Maven**: the wrapper (`.mvn/wrapper/maven-wrapper.properties`) uses Maven 3.10.x, a GA line maintained next to
   3.9.x. Maven 4 is still RC, so don't use it. Maven 3.10 validates POMs more strictly (duplicate dependencies/plugins
   fail the build) and orders the classpath breadth-first. Fix POM errors instead of using `-Dmaven.resolver.validation=off`.
@@ -85,3 +84,13 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - Logging: `slf4j-jdk14` routes SLF4J (Jetty, HikariCP, Flyway, JDBI) to java.util.logging, and
   `NinjaJavaLogging.initialize()` loads `conf/logging.properties`. One config for both servers, no Logback.
   Never add `jul-to-slf4j` next to `slf4j-jdk14`, as that creates a logging loop.
+
+## Repository hygiene
+- `AGENTS.md` only points to `CLAUDE.md`. Update `CLAUDE.md` (and this file), never a second copy.
+- Logs and H2 database files (`*.log`, `*.mv.db`) are gitignored. Running the demo creates `tmp_db.mv.db` in the
+  working directory. It is not under `target/` on purpose: `ninjax:run` watches `target/` and would restart on
+  every database write.
+- The demo has no Maven wrapper of its own. Use the root one (`../mvnw` inside `ninjax-demo-todo`).
+- No Guava and no Mockito: `ninjax-core` and `ninjax-template` have no runtime dependencies at all.
+  Tests use real implementations (in-memory H2) or hand-written test doubles.
+

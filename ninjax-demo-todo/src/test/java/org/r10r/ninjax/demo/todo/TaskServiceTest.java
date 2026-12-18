@@ -1,37 +1,26 @@
 package org.r10r.ninjax.demo.todo;
 
-import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
-import org.r10r.ninjax.demo.todo.tasks.TaskService;
-import org.r10r.ninjax.demo.todo.tasks.Task;
 import static com.google.common.truth.Truth.assertThat;
-
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import org.mockito.Mockito;
-
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.r10r.ninjax.demo.todo.tasks.Task;
+import org.r10r.ninjax.demo.todo.tasks.TaskService;
 
 class TaskServiceTest {
 
     private TaskService taskService;
-    private TaskRepository taskRepository;
 
     @BeforeEach
     void setUp() {
-        // given
-        taskRepository = Mockito.mock(TaskRepository.class);
-        taskService = new TaskService(taskRepository);
+        taskService = new TaskService(TestDatabase.taskRepository());
     }
-    // findAny() tests
 
     @Test
     void findAny_whenNoTasks_returnsEmptyList() {
-        // given
-        
-        Mockito.when(taskRepository.findAny()).thenReturn(List.of());
-        // database is empty after migrations
+        // given an empty database
 
         // when
         List<Task> tasks = taskService.findAny();
@@ -41,25 +30,37 @@ class TaskServiceTest {
     }
 
     @Test
-    void findAny_whenTasksExist_returnsAllTasks() {
+    void create_returnsTaskWithIdAndFindAnyReturnsIt() {
         // given
-
-        Task task1 = new Task(1L, "title", "descriptio", LocalDateTime.now(), true);
-        Task task2 = new Task(2L, "title", "descriptio", LocalDateTime.now(), true);
-        Task task3 = new Task(3L, "title", "descriptio", LocalDateTime.now(), true);
-
-        
-        Mockito.when(taskRepository.findAny()).thenReturn(List.of(task1, task2, task3));
+        Task task = new Task(null, "Buy milk", "", LocalDateTime.now(), false);
 
         // when
-        List<Task> tasks = taskService.findAny();
+        Task created = taskService.create(task);
 
         // then
-        assertThat(tasks).hasSize(3);
-        assertThat(tasks.get(0).id()).isEqualTo(1); 
-        assertThat(tasks.get(1).id()).isEqualTo(2); 
-        assertThat(tasks.get(2).id()).isEqualTo(3); 
+        assertThat(created.id()).isNotNull();
+        List<Task> stored = taskService.findAny();
+        assertThat(stored.stream().map(Task::id).toList()).containsExactly(created.id());
+        assertThat(stored.getFirst().title()).isEqualTo("Buy milk");
     }
 
-   
+    @Test
+    void toggleCompleted_flipsTheState() {
+        // given
+        Task created = taskService.create(new Task(null, "Buy milk", "", LocalDateTime.now(), false));
+
+        // when
+        boolean toggled = taskService.toggleCompleted(created.id());
+
+        // then
+        assertThat(toggled).isTrue();
+        assertThat(taskService.findAny().getFirst().completed()).isTrue();
+    }
+
+    @Test
+    void toggleCompletedAndDelete_ofUnknownTask_returnFalse() {
+        // when / then
+        assertThat(taskService.toggleCompleted(4711)).isFalse();
+        assertThat(taskService.delete(4711)).isFalse();
+    }
 }
