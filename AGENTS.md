@@ -138,12 +138,12 @@ void descriptiveMethodName() {
 
 ### Core Dependencies
 - **Java:** 25 (use modern features)
-- **Web Server:** Eclipse Jetty 12.1.13
-- **JSON:** Jackson 3.2.2 (`tools.jackson.*`)
-- **Database:** H2 2.5.250, JDBI 3.54.0, HikariCP 7.1.0, Flyway 13.7.0
-- **Authentication:** JJWT 0.13.0
-- **Logging:** java.util.logging (the demo routes SLF4J 2.0.19 to it via `slf4j-jdk14`)
-- **Utilities:** Google Guava 33.7.1
+- **Web Server:** Eclipse Jetty 12.1.16
+- **JSON:** Jackson 3.3.1 (`tools.jackson.*`)
+- **Database:** H2 2.5.252, JDBI 3.55.0, HikariCP 7.1.0, Flyway 13.15.0
+- **Authentication:** own minimal HS256 JWT implementation in `org.r10r.ninjax.core.jwt` (no JJWT)
+- **Logging:** java.util.logging (the demo routes SLF4J 2.0.20 to it via `slf4j-jdk14`)
+- **Utilities:** Google Guava 33.8.0
 
 ### Module Structure
 - `ninja-core/` - Core framework

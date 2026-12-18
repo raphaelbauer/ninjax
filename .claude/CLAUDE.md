@@ -14,9 +14,21 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   maven-plugin-plugin) and the demo pom (`exec-maven-plugin`).
 - Look up the latest stable versions straight from Maven Central metadata, e.g.
   `curl -s https://repo.maven.apache.org/maven2/org/jdbi/jdbi3-core/maven-metadata.xml`.
-  Filter out alpha/beta/RC/M versions. Maven 4 is not GA yet, so stay on Maven 3.9.x (the wrapper pins it).
+  Filter out alpha/beta/RC/M versions. Sort with `sort -V`, but filter Guava to `-jre` versions first
+  (old `r07`-style versions sort last otherwise).
+- **Maven**: the wrapper (`.mvn/wrapper/maven-wrapper.properties`) uses Maven 3.10.x, a GA line maintained next to
+  3.9.x. Maven 4 is still RC, so don't use it. Maven 3.10 validates POMs more strictly (duplicate dependencies/plugins
+  fail the build) and orders the classpath breadth-first. Fix POM errors instead of using `-Dmaven.resolver.validation=off`.
+- **ninjax-maven-plugin** deliberately compiles against the Maven **3.9.x** API (`maven-plugin-api`/`maven-core`,
+  latest 3.9.x patch) and declares `requiredMavenVersion` 3.9.6, so users on Maven 3.9 can still run it. Don't bump
+  those two to 3.10 together with the wrapper.
+- `exec-maven-plugin` 3.7+ needs Maven 3.9+ and runs `exec:java` in a non-daemon thread it waits for (fine for the
+  blocking server constructors).
 - Check JDK GA status via `https://api.adoptium.net/v3/info/available_releases`.
 - Check the build log afterwards for new deprecation notes and compare the test count with the previous build.
+- Verify the release profile without signing: `./mvnw -Prelease -Dgpg.skip -DskipTests package`. It logs many javadoc
+  "no comment" warnings for our own public API, which are expected (no dependency causes them).
+- Smoke-test the demo on both servers (`mvn exec:java` with `-Dninja.server=jdk|jetty`, then `curl localhost:8081/`).
 
 ## Library notes
 - **Jackson 3** uses the `tools.jackson.*` packages (`tools.jackson.core:jackson-databind`) and is managed via

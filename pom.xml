@@ -40,14 +40,14 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.release>25</java.release>
-        <slf4j.version>2.0.19</slf4j.version>
-        <jdbi.version>3.54.0</jdbi.version>
-        <jackson.version>3.2.2</jackson.version>
+        <slf4j.version>2.0.20</slf4j.version>
+        <jdbi.version>3.55.0</jdbi.version>
+        <jackson.version>3.3.1</jackson.version>
         <junit.version>6.1.3</junit.version>
-        <jetty.version>12.1.13</jetty.version>
+        <jetty.version>12.1.16</jetty.version>
         <hikari.version>7.1.0</hikari.version>
-        <flyway.version>13.7.0</flyway.version>
-        <h2.version>2.5.250</h2.version>
+        <flyway.version>13.15.0</flyway.version>
+        <h2.version>2.5.252</h2.version>
         <testcontainers.version>2.0.5</testcontainers.version>
     </properties>
     
@@ -69,7 +69,7 @@
             <dependency>
                 <groupId>com.google.guava</groupId>
                 <artifactId>guava</artifactId>
-                <version>33.7.1-jre</version>
+                <version>33.8.0-jre</version>
             </dependency>
             <!-- Jackson 3 (tools.jackson.*). Java 8 date/time and Optional support is built in. -->
             <dependency>
@@ -210,13 +210,13 @@
             <dependency>
                 <groupId>org.postgresql</groupId>
                 <artifactId>postgresql</artifactId>
-                <version>42.7.13</version>
+                <version>42.7.15</version>
                 <scope>test</scope>
             </dependency>
             <dependency>
                 <groupId>org.mockito</groupId>
                 <artifactId>mockito-core</artifactId>
-                <version>5.23.0</version>
+                <version>5.25.0</version>
                 <scope>test</scope>
             </dependency>
         </dependencies>
@@ -237,7 +237,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.6.0</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <!-- Release plugin -->
                 <plugin>
@@ -269,7 +269,7 @@
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>
-                        <version>0.11.0</version>
+                        <version>0.12.0</version>
                         <extensions>true</extensions>
                         <configuration>
                             <autoPublish>true</autoPublish>
