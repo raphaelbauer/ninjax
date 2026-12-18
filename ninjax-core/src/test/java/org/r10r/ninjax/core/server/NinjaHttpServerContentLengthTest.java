@@ -10,7 +10,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Result;
@@ -26,28 +25,12 @@ class NinjaHttpServerContentLengthTest {
     private static int port;
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
-    /**
-     * Test double for NinjaProperties that serves a fixed map instead of conf/application.conf.
-     */
-    private static class FixedNinjaProperties extends NinjaProperties {
-        private final Map<String, String> values;
-
-        FixedNinjaProperties(Map<String, String> values) {
-            this.values = values;
-        }
-
-        @Override
-        public Optional<String> get(String propertyName) {
-            return Optional.ofNullable(values.get(propertyName));
-        }
-    }
-
     @BeforeAll
     static void startServer() throws Exception {
         try (ServerSocket socket = new ServerSocket(0)) {
             port = socket.getLocalPort();
         }
-        var properties = new FixedNinjaProperties(Map.of(
+        var properties = new NinjaProperties(Map.of(
                 "ninja.port", String.valueOf(port),
                 "application.secret", "RHwx0fWz73AlJx1fulfkrYKL5Yo7t8F1H8xUajByE28="));
 

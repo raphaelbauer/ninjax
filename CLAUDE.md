@@ -110,13 +110,18 @@ router.GET("/api/{id: [0-9]+}").with(controller::getById); // Path param with re
 router.PUT("/tasks/{id}").with(controller::replaceTask);   // also PATCH, DELETE and HEAD
 ```
 
+Register all routes before the server starts: `RouteFinder` takes a snapshot of the routes.
+`Router.Route.match(rawPath)` returns the raw path parameters, `Request.getPathParameter(name)` decodes them.
 A HEAD request without an explicit `router.HEAD(...)` route falls back to the GET route (in `RouteFinder`).
 Both servers (`NinjaHttpServer`, `NinjaJetty`) then send status and headers but never invoke the body renderer.
 
 ### 3. Immutable Request/Result Pattern
-- **Request**: Immutable class (with builder) containing all HTTP request data (headers, params, body, session, locale)
+- **Request**: Immutable class (with builder) containing all HTTP request data (method, path, headers, params, body,
+  session, locale). `Request.builder()` has defaults for every field, so tests only set what matters.
 - **Result**: Immutable record representing HTTP response (status, content, cookies, session state)
 - Controllers are pure functions: `Request → Result`
+- The body is written by a `Result.OutputStreamRenderer`, which may throw `IOException`. Don't catch it in a renderer:
+  the server aborts the response, so a client never gets a truncated body with status 200.
 
 ### 4. Functional Filter Chain
 Filters implement `NinjaFilter` interface and form a chain of responsibility. Each filter can inspect the request, modify it, and either continue the chain or short-circuit with a Result.
@@ -283,13 +288,14 @@ Follow Given-When-Then pattern:
 ```java
 @Test
 void shouldParseJsonBody() {
-    // Given
+    // Given (every Request.builder() field has a default: GET "/", no body, no headers, ...)
     Request request = Request.builder()
+        .httpMethod("POST")
         .inputStreamGetter(() -> jsonStream)
         .build();
 
     // When
-    Optional<User> user = request.getJsonBody();
+    Optional<User> user = json.getJsonBody(request, new TypeReference<User>() {});
 
     // Then
     assertThat(user.isPresent()).isTrue();

@@ -321,7 +321,11 @@ class ResultTest {
 
     private static String render(Result result) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        result.outputStreamRenderer().orElseThrow().streamTo(baos);
+        try {
+            result.outputStreamRenderer().orElseThrow().streamTo(baos);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         return baos.toString(StandardCharsets.UTF_8);
     }
 }

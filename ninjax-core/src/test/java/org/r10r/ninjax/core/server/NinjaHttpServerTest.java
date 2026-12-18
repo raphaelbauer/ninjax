@@ -145,8 +145,8 @@ class NinjaHttpServerHelperTest {
                 = NinjaHttpServerHelper.parseBodyAndParameters(ex, toDelete, 10_000, 10_000);
 
         assertFalse(parsed.bodyAlreadyConsumed());
-        assertArrayEquals(new String[]{"1", "2"}, parsed.parameterMap().get("x"));
-        assertArrayEquals(new String[]{"hi"}, parsed.parameterMap().get("y"));
+        assertEquals(List.of("1", "2"), parsed.parameters().get("x"));
+        assertEquals(List.of("hi"), parsed.parameters().get("y"));
         assertTrue(parsed.filesByField().isEmpty());
     }
 
@@ -167,8 +167,8 @@ class NinjaHttpServerHelperTest {
 
         assertTrue(parsed.bodyAlreadyConsumed());
         // query first then body appended
-        assertArrayEquals(new String[]{"fromQuery", "fromBody"}, parsed.parameterMap().get("a"));
-        assertArrayEquals(new String[]{"2"}, parsed.parameterMap().get("b"));
+        assertEquals(List.of("fromQuery", "fromBody"), parsed.parameters().get("a"));
+        assertEquals(List.of("2"), parsed.parameters().get("b"));
     }
 
     @Test
@@ -199,7 +199,7 @@ class NinjaHttpServerHelperTest {
                 = NinjaHttpServerHelper.parseBodyAndParameters(ex, toDelete, 100_000, 100_000);
 
         assertTrue(parsed.bodyAlreadyConsumed());
-        assertEquals("hello", parsed.parameterMap().get("title")[0]); // CRLF stripped
+        assertEquals("hello", parsed.parameters().get("title").get(0)); // CRLF stripped
 
         var fileOpt = parsed.firstFile("file");
         assertTrue(fileOpt.isPresent());
@@ -264,7 +264,7 @@ class NinjaHttpServerHelperTest {
         NinjaHttpServerHelper.ParsedBody parsed = NinjaHttpServerHelper.parseBodyAndParameters(ex, toDelete, 100_000, 100);
 
         // then
-        assertEquals("x".repeat(100), parsed.parameterMap().get("title")[0]);
+        assertEquals("x".repeat(100), parsed.parameters().get("title").get(0));
         assertTrue(toDelete.isEmpty());
     }
 
@@ -338,7 +338,7 @@ class NinjaHttpServerHelperTest {
         NinjaHttpServerHelper.ParsedBody parsed = parseMultipart(boundary, new TrickleInputStream(multipart));
 
         // then
-        assertEquals("hello", parsed.parameterMap().get("title")[0]);
+        assertEquals("hello", parsed.parameters().get("title").get(0));
         assertEquals("FILEDATA", Files.readString(parsed.firstFile("file").get().tempFile, StandardCharsets.ISO_8859_1));
     }
 
@@ -384,11 +384,11 @@ class NinjaHttpServerHelperTest {
         NinjaHttpServerHelper.ParsedBody parsed = parseMultipart(boundary, new ByteArrayInputStream(bytes(body.toString())));
 
         // then
-        String[] values = parsed.parameterMap().get("field");
-        assertEquals(500, values.length);
-        assertEquals("value0", values[0]);
-        assertEquals("value499", values[499]);
-        assertEquals("", parsed.parameterMap().get("empty")[0]);
+        List<String> values = parsed.parameters().get("field");
+        assertEquals(500, values.size());
+        assertEquals("value0", values.get(0));
+        assertEquals("value499", values.get(499));
+        assertEquals("", parsed.parameters().get("empty").get(0));
         assertEquals(0, parsed.firstFile("emptyFile").get().size);
     }
 
@@ -410,8 +410,8 @@ class NinjaHttpServerHelperTest {
         NinjaHttpServerHelper.ParsedBody parsed = parseMultipart(boundary, new ByteArrayInputStream(multipart));
 
         // then
-        assertEquals("hello", parsed.parameterMap().get("title")[0]);
-        assertEquals("world", parsed.parameterMap().get("other")[0]);
+        assertEquals("hello", parsed.parameters().get("title").get(0));
+        assertEquals("world", parsed.parameters().get("other").get(0));
     }
 
     @Test

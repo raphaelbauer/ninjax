@@ -1,6 +1,7 @@
 package org.r10r.ninjax.test;
 
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,14 +11,13 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.NinjaSession;
 import org.r10r.ninjax.core.Request;
-import org.r10r.ninjax.core.Router;
 
 class TestRequestBuilderTest {
 
     @Test
     void headers_arePassedToTheRequest() {
         // given
-        TestRequestBuilder builder = TestRequestBuilder.create(new Router(), "/tasks", "POST")
+        TestRequestBuilder builder = TestRequestBuilder.create("POST", "/tasks")
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .headers(Map.of("X-Multi", List.of("a", "b")));
 
@@ -30,11 +30,12 @@ class TestRequestBuilderTest {
     }
 
     @Test
-    void pathParametersParametersBodyAndSession_arePassedToTheRequest() throws IOException {
+    void methodPathParametersParametersBodyAndSession_arePassedToTheRequest() throws IOException {
         // given
-        TestRequestBuilder builder = TestRequestBuilder.create(new Router(), "/tasks/{id}", "PUT")
+        TestRequestBuilder builder = TestRequestBuilder.create("PUT", "/tasks/{id}")
                 .requestPath("/tasks/42")
                 .parameter("title", "Buy milk")
+                .parameter("tag", "a", "b")
                 .body("{\"done\":true}")
                 .session(new NinjaSession(Map.of("userId", "7")));
 
@@ -42,10 +43,21 @@ class TestRequestBuilderTest {
         Request request = builder.build();
 
         // then
+        assertThat(request.getHttpMethod()).isEqualTo("PUT");
         assertThat(request.getPathParameter("id")).isEqualTo(Optional.of("42"));
         assertThat(request.getParameters().get("title")).isEqualTo(Optional.of("Buy milk"));
-        assertThat(new String(request.getInputStreamGetter().get().readAllBytes(), StandardCharsets.UTF_8))
+        assertThat(request.getParameters().getAll("tag")).containsExactly("a", "b").inOrder();
+        assertThat(new String(request.getInputStream().readAllBytes(), StandardCharsets.UTF_8))
                 .isEqualTo("{\"done\":true}");
         assertThat(request.getNinjaSession().flatMap(s -> s.get("userId"))).isEqualTo(Optional.of("7"));
+    }
+
+    @Test
+    void requestPathNotMatchingTheRoute_fails() {
+        // given
+        TestRequestBuilder builder = TestRequestBuilder.create("GET", "/tasks/{id: [0-9]+}").requestPath("/tasks/abc");
+
+        // when / then
+        assertThrows(IllegalArgumentException.class, builder::build);
     }
 }

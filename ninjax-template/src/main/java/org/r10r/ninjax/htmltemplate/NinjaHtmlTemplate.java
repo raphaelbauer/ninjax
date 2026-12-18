@@ -62,12 +62,11 @@ public class NinjaHtmlTemplate {
         return stringBuilder.toString();
     }
 
-    public void writeOut(OutputStream outputStream) {
-        try {
-            outputStream.write(stringBuilder.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (IOException ioException) {
-            throw new IllegalStateException("Could not find charset for UTF-8. That's totally strange. Stopping.", ioException);
-        }
+    /**
+     * Writes the HTML as UTF-8. Fits Result.OutputStreamRenderer: {@code .stream(template::writeOut)}
+     */
+    public void writeOut(OutputStream outputStream) throws IOException {
+        outputStream.write(stringBuilder.toString().getBytes(StandardCharsets.UTF_8));
     }
 
 }

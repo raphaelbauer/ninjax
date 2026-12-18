@@ -115,35 +115,24 @@ public class NinjaHttpServer {
         this.routeFinder = new RouteFinder(router);
         this.ninjaProperties = ninjaProperties;
 
-        this.serverPort = Integer.parseInt(ninjaProperties.get("ninja.port").orElse("8080"));
+        this.serverPort = ninjaProperties.getInt("ninja.port").orElse(8080);
         this.ninjaSessionConverter = new NinjaSessionConverter(ninjaProperties);
 
-        this.maxUploadBytes = parseLong(ninjaProperties.get("ninja.http.maxUploadBytes"), DEFAULT_LIMIT_BYTES);
-        this.maxInMemoryBytes = parseLong(ninjaProperties.get("ninja.http.maxInMemoryBytes"), DEFAULT_LIMIT_BYTES);
+        this.maxUploadBytes = ninjaProperties.getLong("ninja.http.maxUploadBytes").orElse(DEFAULT_LIMIT_BYTES);
+        this.maxInMemoryBytes = ninjaProperties.getLong("ninja.http.maxInMemoryBytes").orElse(DEFAULT_LIMIT_BYTES);
         this.maxConcurrentRequests = Math.clamp(
-                parseLong(ninjaProperties.get("ninja.http.maxConcurrentRequests"), DEFAULT_MAX_CONCURRENT_REQUESTS),
+                ninjaProperties.getLong("ninja.http.maxConcurrentRequests").orElse((long) DEFAULT_MAX_CONCURRENT_REQUESTS),
                 1, Integer.MAX_VALUE);
-        this.maxRequestTimeSeconds = parseLong(
-                ninjaProperties.get("ninja.http.maxRequestTimeSeconds"), DEFAULT_MAX_REQUEST_TIME_SECONDS);
-        this.maxResponseTimeSeconds = parseLong(
-                ninjaProperties.get("ninja.http.maxResponseTimeSeconds"), DEFAULT_MAX_RESPONSE_TIME_SECONDS);
+        this.maxRequestTimeSeconds = ninjaProperties.getLong("ninja.http.maxRequestTimeSeconds")
+                .orElse(DEFAULT_MAX_REQUEST_TIME_SECONDS);
+        this.maxResponseTimeSeconds = ninjaProperties.getLong("ninja.http.maxResponseTimeSeconds")
+                .orElse(DEFAULT_MAX_RESPONSE_TIME_SECONDS);
 
         try {
             start();
             join(); // block like Jetty
         } catch (Exception exception) {
             throw new RuntimeException(exception);
-        }
-    }
-
-    private static long parseLong(Optional<String> v, long dflt) {
-        if (v == null || v.isEmpty()) {
-            return dflt;
-        }
-        try {
-            return Long.parseLong(v.get().trim());
-        } catch (Exception e) {
-            return dflt;
         }
     }
 
@@ -256,7 +245,6 @@ public class NinjaHttpServer {
                 NinjaHttpServerHelper.ParsedBody parsedBody
                         = NinjaHttpServerHelper.parseBodyAndParameters(exchange, tempFilesToDelete, maxUploadBytes, maxInMemoryBytes);
 
-                Map<String, String[]> parameterMap = parsedBody.parameterMap();
 
                 Request.InputStreamGetter inputStreamGetter =
                         NinjaHttpServerHelper.inputStreamGetter(exchange, parsedBody, maxUploadBytes);
@@ -268,10 +256,11 @@ public class NinjaHttpServer {
 
                 var pathParams = routingResult.get().pathParameters();
 
-                var parameters = new Request.Parameters(parameterMap);
+                var parameters = new Request.Parameters(parsedBody.parameters());
                 Locale locale = NinjaHttpServerHelper.extractLocale(exchange.getRequestHeaders());
 
-                Request request = Request.builder()
+                Request.Builder requestBuilder = Request.builder()
+                        .httpMethod(httpMethod)
                         .requestPath(requestPath)
                         .pathParameters(pathParams)
                         .inputStreamGetter(inputStreamGetter)
@@ -279,11 +268,11 @@ public class NinjaHttpServer {
                         .ninjaCookies(ninjaCookies)
                         .headers(headers)
                         .parameters(parameters)
-                        .ninjaSession(ninjaSessionInRequest)
-                        .locale(locale)
-                        .build();
+                        .locale(locale);
+                ninjaSessionInRequest.ifPresent(requestBuilder::ninjaSession);
+                Request request = requestBuilder.build();
 
-                FilterChain chain = new FilterChain(route.filters, 0, route.controllerMethod());
+                FilterChain chain = new FilterChain(route.filters(), 0, route.controllerMethod());
                 Result result = chain.doFilter(request);
 
                 Headers respHeaders = exchange.getResponseHeaders();
@@ -616,7 +605,7 @@ public class NinjaHttpServer {
 
         // -------- parameters / body parsing --------
         public record ParsedBody(
-                Map<String, String[]> parameterMap,
+                Map<String, List<String>> parameters,
                 Map<String, List<MultipartFile>> filesByField,
                 boolean bodyAlreadyConsumed
                 ) {
@@ -694,12 +683,7 @@ public class NinjaHttpServer {
                 }
             }
 
-            Map<String, String[]> parameterMap = new LinkedHashMap<>();
-            for (var e : parameters.entrySet()) {
-                parameterMap.put(e.getKey(), e.getValue().toArray(String[]::new));
-            }
-
-            return new ParsedBody(parameterMap, filesByField, consumed);
+            return new ParsedBody(parameters, filesByField, consumed);
         }
 
         private static OptionalLong contentLength(Headers headers) {

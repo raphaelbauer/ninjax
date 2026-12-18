@@ -1,6 +1,5 @@
 package org.r10r.ninjax.core;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.net.URLConnection;
 import java.nio.file.Path;
@@ -61,9 +60,6 @@ public class AssetsController {
                 .stream(out -> {
                     try (InputStream in = resourceStream) {
                         in.transferTo(out);
-                    } catch (IOException e) {
-                        logger.log(Level.SEVERE, "Error streaming static resource " + resourcePathString, e);
-                        throw new RuntimeException("Error streaming static resource", e);
                     }
                 })
                 .build();

@@ -61,6 +61,13 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `Request` is a final class with a hand-written builder, not a record: its public API uses `getX()` getters
   (`getLocale()`, `getFile()`, ...), which a record would turn into `x()` accessors. Null checks live in the constructor only.
 - Uploaded files come from a single `FileItemsGetter`; `getFile(name)` is simply the first element of `getFiles(name)`.
+- `Request.Parameters` and `Request.Headers` hold `Map<String, List<String>>` (immutable, deep copied). Jetty's
+  `String[]` parameter map is converted in `NinjaJettyHelper.toParameters`.
+- `NinjaProperties` has typed getters (`getInt`, `getLong`, `getBoolean`) that fail with the key name on invalid
+  values. Use them instead of parsing yourself. Booleans accept only true/false: a typo must not turn security off.
+- Tests create properties with `new NinjaProperties(Map.of(...))`. It reads neither `conf/application.conf` nor
+  system properties, so no subclass and no `System.setProperty` is needed.
+- `Router.Route` is a static nested class with `match(path)`. Tests create one with `new Router.Route(...)`.
 
 ## HTTP server notes
 - **HEAD**: the JDK `HttpServer` logs a warning and throws on body writes if a HEAD response is sent with a content

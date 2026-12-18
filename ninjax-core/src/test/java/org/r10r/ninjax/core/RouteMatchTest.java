@@ -4,19 +4,19 @@ import static com.google.common.truth.Truth.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
-class PathParameterExtractorTest {
+class RouteMatchTest {
 
     private static Router.Route route(String path) {
-        // ControllerMethod is irrelevant for extraction; a no-op lambda is enough.
-        return new Router().new Route("GET", path, request -> null, List.of());
+        // ControllerMethod is irrelevant for matching; a no-op lambda is enough.
+        return new Router.Route("GET", path, request -> null, List.of());
     }
 
     private static Map<String, String> extract(String path, String uri) {
-        Router.Route route = route(path);
-        return PathParameterExtractor.extractPathParameters(route.pathRegex(), route.parameterNames, uri);
+        return route(path).match(uri).orElseThrow();
     }
 
     @Test
@@ -43,9 +43,9 @@ class PathParameterExtractorTest {
     void regexConstrainedParameter_rejectsNonMatchingUri() {
         // given a route whose regex only accepts digits
         // when the uri does not match the constraint
-        Map<String, String> params = extract("/api/{id: [0-9]+}", "/api/abc");
+        Optional<Map<String, String>> params = route("/api/{id: [0-9]+}").match("/api/abc");
 
-        // then nothing is extracted (the regex did not match)
+        // then the route does not match
         assertThat(params).isEmpty();
     }
 
@@ -89,5 +89,23 @@ class PathParameterExtractorTest {
 
         // then each name maps to its own segment, unaffected by inner groups
         assertThat(params).containsExactly("a", "bd", "b", "tail");
+    }
+
+    @Test
+    void routeWithoutParameters_matchesWithEmptyParameters() {
+        // when
+        Optional<Map<String, String>> params = route("/tasks").match("/tasks");
+
+        // then
+        assertThat(params).hasValue(Map.of());
+    }
+
+    @Test
+    void parameterValues_stayPercentEncoded() {
+        // when
+        Map<String, String> params = extract("/files/{name}", "/files/my%20file.txt");
+
+        // then decoding happens once, in Request.getPathParameter
+        assertThat(params).containsExactly("name", "my%20file.txt");
     }
 }

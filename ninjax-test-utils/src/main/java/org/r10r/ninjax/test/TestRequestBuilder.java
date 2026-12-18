@@ -2,62 +2,60 @@ package org.r10r.ninjax.test;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
-import org.r10r.ninjax.core.PathParameterExtractor;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import org.r10r.ninjax.core.NinjaCookie;
+import org.r10r.ninjax.core.NinjaSession;
 import org.r10r.ninjax.core.Request;
 import org.r10r.ninjax.core.Result;
 import org.r10r.ninjax.core.Router;
 
 /**
- * Fluent builder for creating test Request objects.
- * Extends the pattern from RequestTestHelper with more convenience methods.
+ * Builds test requests for a route, including its path parameters.
  *
  * Example usage:
  * <pre>
  * Request request = TestRequestBuilder
- *     .create(router, "/tasks", "POST")
+ *     .create("POST", "/tasks/{id}")
+ *     .requestPath("/tasks/42")
  *     .parameter("title", "Buy milk")
- *     .header("Content-Type", "application/x-www-form-urlencoded")
+ *     .header("Accept-Language", "de")
  *     .build();
  * </pre>
  */
 public class TestRequestBuilder {
 
-    private final Router router;
-    private final String routePath;
     private final String httpMethod;
+    private final String routePath;
     private String requestPath;
-    private final Map<String, String[]> parameters = new LinkedHashMap<>();
+    private final Map<String, List<String>> parameters = new LinkedHashMap<>();
     private final Map<String, List<String>> headers = new LinkedHashMap<>();
     private String body = "";
     private Locale locale = Locale.ENGLISH;
-    private Optional<org.r10r.ninjax.core.NinjaSession> ninjaSession = Optional.empty();
-    private List<org.r10r.ninjax.core.NinjaCookie> ninjaCookies = new ArrayList<>();
+    private Optional<NinjaSession> ninjaSession = Optional.empty();
+    private final List<NinjaCookie> ninjaCookies = new ArrayList<>();
 
-    
-    private TestRequestBuilder(Router router, String routePath, String httpMethod) {
-        this.router = Objects.requireNonNull(router, "router");
-        this.routePath = Objects.requireNonNull(routePath, "routePath");
+    private TestRequestBuilder(String httpMethod, String routePath) {
         this.httpMethod = Objects.requireNonNull(httpMethod, "httpMethod");
-        this.requestPath = routePath; // Default to route path
-    }
-    /**
-     * Create a new TestRequestBuilder.
-     *
-     * @param router The router instance
-     * @param routePath The route path (e.g., "/tasks")
-     * @param httpMethod The HTTP method (e.g., "GET", "POST")
-     * @return A new builder instance
-     */
-    public static TestRequestBuilder create(Router router, String routePath, String httpMethod) {
-        return new TestRequestBuilder(router, routePath, httpMethod);
+        this.routePath = Objects.requireNonNull(routePath, "routePath");
+        this.requestPath = routePath;
     }
 
     /**
-     * Set the actual request path (useful when it differs from route path).
-     *
-     * @param requestPath The request path
-     * @return This builder
+     * @param httpMethod The HTTP method (e.g., "GET", "POST")
+     * @param routePath  The route path as registered in the router (e.g., "/tasks/{id}")
+     */
+    public static TestRequestBuilder create(String httpMethod, String routePath) {
+        return new TestRequestBuilder(httpMethod, routePath);
+    }
+
+    /**
+     * The actual request path, if it differs from the route path (e.g. "/tasks/42" for "/tasks/{id}").
      */
     public TestRequestBuilder requestPath(String requestPath) {
         this.requestPath = Objects.requireNonNull(requestPath, "requestPath");
@@ -65,157 +63,71 @@ public class TestRequestBuilder {
     }
 
     /**
-     * Add a single parameter (form or query parameter).
-     *
-     * @param name Parameter name
-     * @param value Parameter value
-     * @return This builder
-     */
-    public TestRequestBuilder parameter(String name, String value) {
-        Objects.requireNonNull(name, "name");
-        Objects.requireNonNull(value, "value");
-        this.parameters.put(name, new String[]{value});
-        return this;
-    }
-
-    /**
-     * Add a multi-value parameter.
-     *
-     * @param name Parameter name
-     * @param values Parameter values
-     * @return This builder
+     * Adds a form or query parameter with one or more values.
      */
     public TestRequestBuilder parameter(String name, String... values) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(values, "values");
-        this.parameters.put(name, values);
+        parameters.computeIfAbsent(name, k -> new ArrayList<>()).addAll(List.of(values));
         return this;
     }
 
-    /**
-     * Add all parameters from a map.
-     *
-     * @param parameters Parameters to add
-     * @return This builder
-     */
-    public TestRequestBuilder parameters(Map<String, String[]> parameters) {
-        Objects.requireNonNull(parameters, "parameters");
-        this.parameters.putAll(parameters);
-        return this;
-    }
-
-    /**
-     * Add a header.
-     *
-     * @param name Header name
-     * @param value Header value
-     * @return This builder
-     */
     public TestRequestBuilder header(String name, String value) {
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(value, "value");
-        this.headers.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
+        headers.computeIfAbsent(name, k -> new ArrayList<>()).add(value);
         return this;
     }
 
-    /**
-     * Add all headers from a map.
-     *
-     * @param headers Headers to add
-     * @return This builder
-     */
     public TestRequestBuilder headers(Map<String, List<String>> headers) {
         Objects.requireNonNull(headers, "headers");
-        for (var entry : headers.entrySet()) {
-            for (var value : entry.getValue()) {
-                header(entry.getKey(), value);
-            }
-        }
+        headers.forEach((name, values) -> values.forEach(value -> header(name, value)));
         return this;
     }
 
     /**
-     * Set the request body.
-     *
-     * @param body Request body
-     * @return This builder
+     * The request body (UTF-8).
      */
     public TestRequestBuilder body(String body) {
         this.body = Objects.requireNonNull(body, "body");
         return this;
     }
 
-    /**
-     * Set the locale.
-     *
-     * @param locale Locale
-     * @return This builder
-     */
     public TestRequestBuilder locale(Locale locale) {
         this.locale = Objects.requireNonNull(locale, "locale");
         return this;
     }
 
-    /**
-     * Set the ninja session.
-     *
-     * @param ninjaSession Session
-     * @return This builder
-     */
-    public TestRequestBuilder session(org.r10r.ninjax.core.NinjaSession ninjaSession) {
+    public TestRequestBuilder session(NinjaSession ninjaSession) {
         this.ninjaSession = Optional.of(Objects.requireNonNull(ninjaSession, "ninjaSession"));
         return this;
     }
 
-    /**
-     * Add a cookie.
-     *
-     * @param cookie Cookie to add
-     * @return This builder
-     */
-    public TestRequestBuilder cookie(org.r10r.ninjax.core.NinjaCookie cookie) {
+    public TestRequestBuilder cookie(NinjaCookie cookie) {
         this.ninjaCookies.add(Objects.requireNonNull(cookie, "cookie"));
         return this;
     }
 
     /**
-     * Build the Request.
-     *
-     * @return The constructed Request
+     * @throws IllegalArgumentException if the request path does not match the route path
      */
     public Request build() {
-        // Create temporary route to extract path parameters
-        Router.Route route = router.new Route(
-                httpMethod,
-                routePath,
-                req -> Result.ok(), // dummy controller method
-                List.of()
-        );
+        Map<String, String> pathParameters = new Router.Route(httpMethod, routePath, request -> Result.ok(), List.of())
+                .match(requestPath)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Request path '" + requestPath + "' does not match route '" + routePath + "'"));
 
-        // Extract path parameters using utility
-        var pathParams = PathParameterExtractor.extractPathParameters(
-                route.pathRegex(),
-                route.parameterNames,
-                requestPath
-        );
-
-        // Create input stream from body
-        Request.InputStreamGetter inputStreamGetter =
-                () -> new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
-
-        // File handling (not used in basic tests)
-        Request.FileItemsGetter fileItemsGetter = fieldName -> List.of();
-
-        return Request.builder()
+        byte[] bodyBytes = body.getBytes(StandardCharsets.UTF_8);
+        Request.Builder builder = Request.builder()
+                .httpMethod(httpMethod)
                 .requestPath(requestPath)
-                .pathParameters(pathParams)
-                .inputStreamGetter(inputStreamGetter)
-                .fileItemsGetter(fileItemsGetter)
-                .ninjaCookies(List.copyOf(ninjaCookies))
+                .pathParameters(pathParameters)
+                .inputStreamGetter(() -> new ByteArrayInputStream(bodyBytes))
+                .ninjaCookies(ninjaCookies)
                 .headers(new Request.Headers(headers))
-                .parameters(new org.r10r.ninjax.core.Request.Parameters(parameters))
-                .ninjaSession(ninjaSession)
-                .locale(locale)
-                .build();
+                .parameters(new Request.Parameters(parameters))
+                .locale(locale);
+        ninjaSession.ifPresent(builder::ninjaSession);
+        return builder.build();
     }
 }

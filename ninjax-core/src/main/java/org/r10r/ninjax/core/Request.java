@@ -10,13 +10,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
-import java.util.logging.Logger;
 import java.util.stream.Stream;
 
+/**
+ * An HTTP request as controllers and filters see it. Immutable: filters that want to change it
+ * create a modified copy with {@link #toBuilder()}.
+ */
 public final class Request {
 
-    private static final Logger logger = Logger.getLogger(Request.class.getName());
-
+    private final String httpMethod;
     private final String requestPath;
     private final InputStreamGetter inputStreamGetter;
     private final FileItemsGetter fileItemsGetter;
@@ -27,18 +29,27 @@ public final class Request {
     private final Locale locale;
     private final Map<String, String> pathParameters;
 
+    /**
+     * Gives access to the request body. The servers read it lazily, only if a controller asks for it.
+     */
+    @FunctionalInterface
     public interface InputStreamGetter {
         InputStream get();
     }
 
+    /**
+     * Gives access to the files of a multipart upload.
+     */
+    @FunctionalInterface
     public interface FileItemsGetter {
         List<FileItem> getFileItems(String fieldName);
     }
 
     /**
-     * Constructor enforcing non-null values and defensive copies.
+     * Constructor enforcing non-null values and defensive copies. Usually you use {@link #builder()}.
      */
     public Request(
+            String httpMethod,
             String requestPath,
             InputStreamGetter inputStreamGetter,
             FileItemsGetter fileItemsGetter,
@@ -49,6 +60,7 @@ public final class Request {
             Locale locale,
             Map<String, String> pathParameters
     ) {
+        this.httpMethod = Objects.requireNonNull(httpMethod, "httpMethod must not be null");
         this.requestPath = Objects.requireNonNull(requestPath, "requestPath must not be null");
         this.inputStreamGetter = Objects.requireNonNull(inputStreamGetter, "inputStreamGetter must not be null");
         this.fileItemsGetter = Objects.requireNonNull(fileItemsGetter, "fileItemsGetter must not be null");
@@ -63,6 +75,14 @@ public final class Request {
     // ---- getters (get... style) ----
 
     /**
+     * The HTTP method as sent by the client, e.g. "GET" or "POST". A HEAD request answered by a GET route
+     * still says "HEAD".
+     */
+    public String getHttpMethod() {
+        return httpMethod;
+    }
+
+    /**
      * The raw request path as sent by the client, still percent-encoded (e.g. "/files/my%20file.txt").
      * Routes are matched against this raw path. Use {@link #getPathParameter(String)} for decoded values.
      */
@@ -70,12 +90,13 @@ public final class Request {
         return requestPath;
     }
 
-    public InputStreamGetter getInputStreamGetter() {
-        return inputStreamGetter;
-    }
-
-    public FileItemsGetter getFileItemsGetter() {
-        return fileItemsGetter;
+    /**
+     * The request body. For urlencoded and multipart forms the server already consumed the body
+     * (see {@link #getParameters()} and {@link #getFiles(String)}), then this stream is empty.
+     * The servers enforce ninja.http.maxUploadBytes while it is read.
+     */
+    public InputStream getInputStream() {
+        return inputStreamGetter.get();
     }
 
     public List<NinjaCookie> getNinjaCookies() {
@@ -86,6 +107,9 @@ public final class Request {
         return headers;
     }
 
+    /**
+     * Query parameters, plus form parameters of urlencoded and multipart bodies.
+     */
     public Parameters getParameters() {
         return parameters;
     }
@@ -98,6 +122,9 @@ public final class Request {
         return locale;
     }
 
+    /**
+     * The raw (still percent-encoded) path parameters. Usually you want {@link #getPathParameter(String)}.
+     */
     public Map<String, String> getPathParameters() {
         return pathParameters;
     }
@@ -128,6 +155,9 @@ public final class Request {
         }
     }
 
+    /**
+     * All files uploaded for this field name of a multipart form.
+     */
     public List<FileItem> getFiles(String fieldName) {
         return fileItemsGetter.getFileItems(fieldName);
     }
@@ -141,36 +171,48 @@ public final class Request {
 
     // ---- Builder ----
 
+    /**
+     * A builder with defaults for everything: a GET request to "/" without body, headers, parameters,
+     * cookies or session. Handy in tests: set only what matters.
+     */
     public static Builder builder() {
         return new Builder();
     }
 
     public Builder toBuilder() {
-        return new Builder()
+        Builder builder = new Builder()
+                .httpMethod(this.httpMethod)
                 .requestPath(this.requestPath)
                 .inputStreamGetter(this.inputStreamGetter)
                 .fileItemsGetter(this.fileItemsGetter)
                 .ninjaCookies(this.ninjaCookies)
                 .headers(this.headers)
                 .parameters(this.parameters)
-                .ninjaSession(this.ninjaSession)
                 .locale(this.locale)
                 .pathParameters(this.pathParameters);
+        builder.ninjaSession = this.ninjaSession;
+        return builder;
     }
 
     public static final class Builder {
 
-        private String requestPath;
-        private InputStreamGetter inputStreamGetter;
-        private FileItemsGetter fileItemsGetter;
+        private String httpMethod = "GET";
+        private String requestPath = "/";
+        private InputStreamGetter inputStreamGetter = InputStream::nullInputStream;
+        private FileItemsGetter fileItemsGetter = fieldName -> List.of();
         private List<NinjaCookie> ninjaCookies = List.of();
-        private Headers headers;
-        private Parameters parameters;
+        private Headers headers = new Headers();
+        private Parameters parameters = new Parameters();
         private Optional<NinjaSession> ninjaSession = Optional.empty();
         private Locale locale = Locale.getDefault();
         private Map<String, String> pathParameters = Map.of();
 
         private Builder() {
+        }
+
+        public Builder httpMethod(String httpMethod) {
+            this.httpMethod = httpMethod;
+            return this;
         }
 
         public Builder requestPath(String requestPath) {
@@ -203,8 +245,13 @@ public final class Request {
             return this;
         }
 
-        public Builder ninjaSession(Optional<NinjaSession> ninjaSession) {
-            this.ninjaSession = ninjaSession;
+        public Builder ninjaSession(NinjaSession ninjaSession) {
+            this.ninjaSession = Optional.of(ninjaSession);
+            return this;
+        }
+
+        public Builder withoutNinjaSession() {
+            this.ninjaSession = Optional.empty();
             return this;
         }
 
@@ -220,6 +267,7 @@ public final class Request {
 
         public Request build() {
             return new Request(
+                    httpMethod,
                     requestPath,
                     inputStreamGetter,
                     fileItemsGetter,
@@ -235,29 +283,39 @@ public final class Request {
 
     // ---- Nested value types ----
 
+    /**
+     * Query and form parameters. A parameter can have several values ("?tag=a&amp;tag=b").
+     */
     public static final class Parameters {
 
-        private final Map<String, String[]> parameters;
+        private final Map<String, List<String>> parameters;
 
         public Parameters() {
-            this.parameters = Map.of();
+            this(Map.of());
         }
 
-        public Parameters(Map<String, String[]> parameters) {
-            this.parameters = Map.copyOf(Objects.requireNonNull(parameters, "parameters must not be null"));
+        public Parameters(Map<String, List<String>> parameters) {
+            Objects.requireNonNull(parameters, "parameters must not be null");
+            Map<String, List<String>> copy = new TreeMap<>();
+            parameters.forEach((name, values) -> copy.put(name, List.copyOf(values)));
+            this.parameters = Collections.unmodifiableMap(copy);
         }
 
+        /**
+         * @return the first value of this parameter
+         */
         public Optional<String> get(String parameterName) {
-            var list = parameters.get(parameterName);
-            return (list == null || list.length == 0) ? Optional.empty() : Optional.of(list[0]);
+            return getAll(parameterName).stream().findFirst();
         }
 
         public List<String> getAll(String parameterName) {
-            var arr = parameters.get(parameterName);
-            return (arr == null || arr.length == 0) ? List.of() : List.of(arr);
+            return parameters.getOrDefault(parameterName, List.of());
         }
 
-        public Map<String, String[]> getParameters() {
+        /**
+         * @return all parameters, sorted by name. Immutable, like the lists in it.
+         */
+        public Map<String, List<String>> getParameters() {
             return parameters;
         }
     }

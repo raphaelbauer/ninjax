@@ -4,8 +4,6 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 
 public record Result(
         int status,
@@ -15,8 +13,6 @@ public record Result(
         Map<String, List<String>> headers,
         Result.NinjaSessionState ninjaSessionState
 ) {
-
-    private static final Logger logger = Logger.getLogger(Result.class.getName());
 
     // /////////////////////////////////////////////////////////////////////////
     // HTTP Status codes (for convenience)
@@ -127,8 +123,14 @@ public record Result(
     }
 
     // ------------------------------------------------------------------------
+    /**
+     * Writes the response body. Called by the server after status and headers are sent.
+     * Exceptions are handled by the server: it aborts the response, so the client never mistakes
+     * a half written body for a complete one.
+     */
+    @FunctionalInterface
     public interface OutputStreamRenderer {
-        void streamTo(OutputStream outputStream);
+        void streamTo(OutputStream outputStream) throws IOException;
     }
 
     /**
@@ -142,12 +144,8 @@ public record Result(
         }
 
         @Override
-        public void streamTo(OutputStream outputStream) {
-            try {
-                outputStream.write(bytes);
-            } catch (IOException e) {
-                logger.log(Level.SEVERE, "Rendering went wrong. Ouch! ", e);
-            }
+        public void streamTo(OutputStream outputStream) throws IOException {
+            outputStream.write(bytes);
         }
     }
 

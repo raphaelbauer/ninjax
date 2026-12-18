@@ -75,11 +75,9 @@ public class NinjaJetty {
         this.routeFinder = new RouteFinder(router);
         this.ninjaProperties = ninjaProperties;
 
-        this.jettyServerPort = Integer.parseInt(ninjaProperties.get("ninja.port").orElse("8080"));
+        this.jettyServerPort = ninjaProperties.getInt("ninja.port").orElse(8080);
         this.ninjaSessionConverter = new NinjaSessionConverter(ninjaProperties);
-        this.maxUploadBytes = ninjaProperties.get("ninja.http.maxUploadBytes")
-                .map(Long::parseLong)
-                .orElse(DEFAULT_MAX_UPLOAD_BYTES);
+        this.maxUploadBytes = ninjaProperties.getLong("ninja.http.maxUploadBytes").orElse(DEFAULT_MAX_UPLOAD_BYTES);
 
         try {
             start();
@@ -203,9 +201,10 @@ public class NinjaJetty {
 
                     var pathParams = routingResult.get().pathParameters();
 
-                    var parameters = new org.r10r.ninjax.core.Request.Parameters(httpServletRequest.getParameterMap());
+                    var parameters = new Request.Parameters(NinjaJettyHelper.toParameters(httpServletRequest.getParameterMap()));
 
-                    var request = Request.builder()
+                    var requestBuilder = Request.builder()
+                            .httpMethod(httpMethod)
                             .requestPath(requestURI)
                             .pathParameters(pathParams)
                             .inputStreamGetter(inputStreamGetter)
@@ -213,11 +212,11 @@ public class NinjaJetty {
                             .ninjaCookies(ninjaCookies)
                             .headers(headers)
                             .parameters(parameters)
-                            .ninjaSession(ninjaSessionInRequest)
-                            .locale(httpServletRequest.getLocale())
-                            .build();
+                            .locale(httpServletRequest.getLocale());
+                    ninjaSessionInRequest.ifPresent(requestBuilder::ninjaSession);
+                    var request = requestBuilder.build();
 
-                    FilterChain chain = new FilterChain(route.filters, 0, route.controllerMethod());
+                    FilterChain chain = new FilterChain(route.filters(), 0, route.controllerMethod());
                     var result = chain.doFilter(request);
 
                     var status = result.status();
@@ -366,6 +365,12 @@ public class NinjaJetty {
             ninjaCookie.sameSite().ifPresent(s -> cookie.setAttribute("SameSite", s.name()));
 
             return cookie;
+        }
+
+        public static Map<String, List<String>> toParameters(Map<String, String[]> servletParameters) {
+            Map<String, List<String>> parameters = new HashMap<>();
+            servletParameters.forEach((name, values) -> parameters.put(name, List.of(values)));
+            return parameters;
         }
 
         public static org.r10r.ninjax.core.Request.Headers extractHeaders(HttpServletRequest httpServletRequest) {
