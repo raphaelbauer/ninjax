@@ -1,4 +1,4 @@
-package org.r10r.ninjax.demo.todo;
+package org.r10r.ninjax.demo.todo.tasks;
 
 import java.util.List;
 import java.util.Map;
@@ -10,7 +10,6 @@ import org.r10r.ninjax.db.jdbc.NinjaDatasourceProperties;
 import org.r10r.ninjax.db.jdbc.NinjaDatasourcesProperties;
 import org.r10r.ninjax.db.jdbi.NinjaJdbi;
 import org.r10r.ninjax.db.jdbi.NinjaJdbiImpl;
-import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
 
 /**
  * Fresh in-memory H2 databases for tests. Real databases instead of mocks: fast, and the SQL is tested too.

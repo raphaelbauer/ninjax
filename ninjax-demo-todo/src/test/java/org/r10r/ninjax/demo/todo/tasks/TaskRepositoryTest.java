@@ -1,11 +1,10 @@
-package org.r10r.ninjax.demo.todo;
+package org.r10r.ninjax.demo.todo.tasks;
 
 import static com.google.common.truth.Truth.assertThat;
 
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
 
 class TaskRepositoryTest {
 

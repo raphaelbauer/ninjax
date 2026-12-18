@@ -3,6 +3,7 @@ package org.r10r.ninjax.demo.todo;
 import org.r10r.ninjax.demo.todo.tasks.TaskService;
 import org.r10r.ninjax.demo.todo.tasks.TodoController;
 import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
+import org.r10r.ninjax.demo.todo.tasks.views.TodoTemplateService;
 import java.util.Optional;
 import org.r10r.ninjax.core.NinjaJavaLogging;
 import org.r10r.ninjax.core.Router;
@@ -36,7 +37,8 @@ public class TodoApplication {
         var json = new Json();
         var taskRepository = new TaskRepository(ninjaJdbiImpl);
         var taskService = mockableComponents.taskService.orElseGet(() -> new TaskService(taskRepository));
-        var todoController = new TodoController(taskService, json);
+        var todoTemplateService = new TodoTemplateService();
+        var todoController = new TodoController(taskService, todoTemplateService, json);
 
         var router = new Router();
         router.GET("/").with(todoController::showTasks);
