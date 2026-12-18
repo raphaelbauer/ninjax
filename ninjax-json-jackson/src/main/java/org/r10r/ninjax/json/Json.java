@@ -3,8 +3,8 @@ package org.r10r.ninjax.json;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Optional;
+import org.r10r.ninjax.core.PayloadTooLargeException;
 import org.r10r.ninjax.core.Request;
-import org.r10r.ninjax.core.server.NinjaHttpServer.NinjaHttpServerHelper;
 import org.r10r.ninjax.core.Result;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -46,7 +46,7 @@ public class Json {
         try (var inputStream = request.getInputStream()) {
             return Optional.of(objectMapper.readValue(inputStream, typeRef));
         } catch (IOException | JacksonException ex) {
-            if (NinjaHttpServerHelper.isCausedByPayloadTooLarge(ex)) {
+            if (PayloadTooLargeException.isCauseOf(ex)) {
                 throw new UncheckedIOException(new IOException("Request body exceeds maxUploadBytes", ex));
             }
             // A client error, not a server bug: no SEVERE log, so bad requests can't flood the logs.

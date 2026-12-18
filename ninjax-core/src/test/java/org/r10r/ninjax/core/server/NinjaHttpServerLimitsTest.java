@@ -58,7 +58,7 @@ class NinjaHttpServerLimitsTest {
             awaitQuietly(releaseController);
             sendText(exchange, 200, "done");
         };
-        startServer(new NinjaHttpServer.ConcurrencyLimitHandler(1, blockingController));
+        startServer(new ConcurrencyLimitHandler(1, blockingController));
 
         CompletableFuture<HttpResponse<String>> firstResponse
                 = httpClient.sendAsync(get("/"), HttpResponse.BodyHandlers.ofString());
@@ -84,7 +84,7 @@ class NinjaHttpServerLimitsTest {
             awaitQuietly(releaseController);
             sendText(exchange, 200, "done");
         };
-        startServer(new NinjaHttpServer.ConcurrencyLimitHandler(1, blockingController));
+        startServer(new ConcurrencyLimitHandler(1, blockingController));
 
         CompletableFuture<HttpResponse<String>> firstResponse
                 = httpClient.sendAsync(get("/"), HttpResponse.BodyHandlers.ofString());
@@ -115,7 +115,7 @@ class NinjaHttpServerLimitsTest {
             }
             sendText(exchange, 200, "ok");
         };
-        startServer(new NinjaHttpServer.ConcurrencyLimitHandler(1, failingOnceController));
+        startServer(new ConcurrencyLimitHandler(1, failingOnceController));
 
         // when the first request fails (the JDK server just closes the connection).
         // POST, because HttpClient silently retries a failed GET, which would hide the failure.

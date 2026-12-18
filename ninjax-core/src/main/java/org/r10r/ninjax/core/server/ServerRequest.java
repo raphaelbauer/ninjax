@@ -1,0 +1,47 @@
+package org.r10r.ninjax.core.server;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import org.r10r.ninjax.core.NinjaCookie;
+import org.r10r.ninjax.core.Request;
+
+/**
+ * An incoming HTTP request, as a server hands it to the {@link NinjaRequestHandler}. Each server (NinjaHttpServer,
+ * NinjaJetty) implements it on top of its own request type.
+ */
+public interface ServerRequest {
+
+    /**
+     * @return GET, POST, ...
+     */
+    String httpMethod();
+
+    /**
+     * @return the path, still URL encoded. Path parameters are decoded once, in Request.getPathParameter.
+     */
+    String rawPath();
+
+    Request.Headers headers();
+
+    List<NinjaCookie> cookies();
+
+    /**
+     * Reads the parameters and uploaded files. This may read the request body, so the NinjaRequestHandler calls
+     * it only once, and only for requests that matched a route.
+     *
+     * @throws org.r10r.ninjax.core.PayloadTooLargeException if the body is larger than allowed
+     */
+    Body readBody() throws IOException;
+
+    /**
+     * @param parameters query and form parameters
+     * @param inputStreamGetter the request body. An empty stream if the body was already read as a form.
+     * @param fileItemsGetter the uploaded files of a multipart request
+     */
+    record Body(
+            Map<String, List<String>> parameters,
+            Request.InputStreamGetter inputStreamGetter,
+            Request.FileItemsGetter fileItemsGetter) {
+    }
+}

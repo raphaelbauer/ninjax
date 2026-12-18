@@ -466,7 +466,9 @@ public Result uploadFile(Request request) {
 
 Request bodies are limited to 10 MiB by default, on both the JDK server and Jetty. Larger uploads are
 rejected before your controller runs (`413 Payload Too Large`, or `400` from Jetty for chunked multipart
-uploads). Change the limit with `ninja.http.maxUploadBytes`, e.g. `ninja.http.maxUploadBytes=52428800` for 50 MiB.
+uploads). Other bodies, like JSON, are limited while your controller reads them: reading past the limit throws a
+`PayloadTooLargeException`, which the server answers with `413` as well (also when wrapped in an unchecked exception).
+Change the limit with `ninja.http.maxUploadBytes`, e.g. `ninja.http.maxUploadBytes=52428800` for 50 MiB.
 
 ### Working with relational DBs
 NinjaX supports relational databases out of the box using [Flyway](https://github.com/flyway/flyway) for migrations,
@@ -520,6 +522,9 @@ NinjaX supports I18N via message bundles.
 var locale = request.getLocale();
 var message = ninjaMessages.getMessage("login.welcome", locale, "User");
 ```
+
+`request.getLocale()` is the language with the highest weight in the request's `Accept-Language` header
+(e.g. `de` for `en;q=0.5, de`), or the JVM's default locale if there is none.
 
 ### Static assets
 

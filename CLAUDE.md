@@ -62,7 +62,8 @@ mvn package -pl ninjax-core -am
 This is a multi-module Maven project with clear separation of concerns:
 
 ### Core Modules
-- **ninjax-core** - Framework core (Router, Request, Result, sessions, JWT, NinjaHttpServer on the JDK's built-in HttpServer)
+- **ninjax-core** - Framework core (Router, Request, Result, sessions, JWT, the shared server pipeline `NinjaRequestHandler`,
+  NinjaHttpServer on the JDK's built-in HttpServer)
 - **ninjax-jetty** - Optional Jetty 12 based server (`NinjaJetty`), same Router/Request/Result as the JDK server
 - **ninjax-json-jackson** - JSON rendering and parsing with Jackson 3 (`Json`)
 - **ninjax-template** - HTML templating (`NinjaHtmlTemplate`, `NinjaHtmlTemplateTool`, `Html`)
@@ -131,29 +132,31 @@ Sessions are stateless JWT tokens stored in cookies. Session data is serialized 
 
 ## Request/Response Flow
 
+Both servers share one pipeline, `NinjaRequestHandler` in `org.r10r.ninjax.core.server`. A server only adapts its
+own request type (`ServerRequest`) and writes the computed `ServerResponse`.
+
 ```
 HTTP Request
     ↓
-[NinjaHttpServer.NinjaHandler or NinjaJetty.NinjaServletFilter]
-    ├─ Extract: method, path, headers, cookies, body
-    ├─ Parse session from JWT cookie
+[NinjaHttpServer / NinjaJetty]
+    └─ Wrap the native request as a ServerRequest (JdkServerRequest / JettyServerRequest)
+    ↓
+[NinjaRequestHandler]  (ninjax-core, same for both servers)
+    ├─ RouteFinder: match route by method + path regex (404 if none)
+    ├─ Read parameters + files (only for matched routes), session from JWT cookie, locale from Accept-Language
     ├─ Build immutable Request object
+    ├─ FilterChain: Filter[0] → Filter[1] → ... → ControllerMethod → Result
+    └─ Result → ServerResponse: default headers (nosniff), session cookie, no body for HEAD
     ↓
-[RouteFinder]
-    └─ Match route by method + path regex
-    ↓
-[FilterChain]
-    ├─ Filter[0].doFilter() → chain.doFilter()
-    ├─ Filter[1].doFilter() → chain.doFilter()
-    └─ ControllerMethod.executeMethod(Request) → Result
-    ↓
-[Result Processing]
-    ├─ Set status + content-type + headers
-    ├─ Handle session state (sign JWT / delete cookie / ignore)
-    ├─ Stream body via OutputStreamRenderer
+[NinjaHttpServer / NinjaJetty]
+    ├─ Write status, headers and cookies
+    └─ Stream body via OutputStreamRenderer
     ↓
 HTTP Response
 ```
+
+Exceptions become `NinjaRequestHandler.errorResponse(...)`: 413 for a `PayloadTooLargeException` (also when wrapped),
+500 for everything else.
 
 ## Database Integration Pattern
 

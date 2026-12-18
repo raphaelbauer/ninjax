@@ -3,6 +3,7 @@ package org.r10r.ninjax.jetty;
 import static com.google.common.truth.Truth.assertThat;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -36,6 +37,13 @@ class NinjaJettyUploadLimitTest {
         var router = new Router();
         router.POST("/upload").with(request -> Result.ok("files=" + request.getFiles("file").size()));
         router.POST("/form").with(request -> Result.ok("title=" + request.getParameters().get("title").orElse("")));
+        router.POST("/json").with(request -> {
+            try (var body = request.getInputStream()) {
+                return Result.ok("bytes=" + body.readAllBytes().length);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
 
         // NinjaJetty blocks in its constructor until the server stops.
         Thread serverThread = new Thread(() -> new NinjaJetty(router, properties));
@@ -98,6 +106,44 @@ class NinjaJettyUploadLimitTest {
 
         // then
         assertThat(response.statusCode()).isEqualTo(413);
+    }
+
+    @Test
+    void chunkedJsonBodyAboveLimit_isRejectedWith413() throws Exception {
+        // given a body without Content-Length, so only the limit while reading can catch it
+        byte[] body = ("{\"text\":\"" + "a".repeat(MAX_UPLOAD_BYTES * 4) + "\"}").getBytes(StandardCharsets.UTF_8);
+        var chunked = HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(body));
+
+        // when
+        HttpResponse<String> response = post("/json", "application/json", chunked);
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(413);
+    }
+
+    @Test
+    void chunkedJsonBodyWithinLimit_isReadCompletely() throws Exception {
+        // given
+        byte[] body = "{\"text\":\"hello\"}".getBytes(StandardCharsets.UTF_8);
+        var chunked = HttpRequest.BodyPublishers.ofInputStream(() -> new java.io.ByteArrayInputStream(body));
+
+        // when
+        HttpResponse<String> response = post("/json", "application/json", chunked);
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("bytes=" + body.length);
+    }
+
+    @Test
+    void filesOfAUrlEncodedForm_areEmpty() throws Exception {
+        // when a controller asks for files of a request that is not multipart
+        HttpResponse<String> response = post("/upload", "application/x-www-form-urlencoded",
+                HttpRequest.BodyPublishers.ofString("title=hello"));
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("files=0");
     }
 
     private HttpResponse<String> post(String path, String contentType, HttpRequest.BodyPublisher body) throws Exception {
