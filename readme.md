@@ -1,6 +1,9 @@
 # NinjaX
 
 [![Java CI with Maven](https://github.com/raphaelbauer/ninjax/actions/workflows/maven.yml/badge.svg)](https://github.com/raphaelbauer/ninjax/actions/workflows/maven.yml)
+[![Maven Central](https://img.shields.io/maven-central/v/org.r10r/ninjax-core)](https://central.sonatype.com/artifact/org.r10r/ninjax-core)
+
+This readme describes the current `main` branch. A few features may not be part of the latest release yet.
 
 ## About
 
@@ -38,7 +41,7 @@ Just to name a few:
 - Easy-to-use lambdas make calling functionals syntactically nice - finally.
 - Records are an interesting way to get immutable data classes with `hashCode` and `equals` implemented out of the box.
 - We got multiline strings. (Okay - we still don’t have template strings.)
-- Messages did not support UTF-8.
+- Message bundles (`.properties` files) are read as UTF-8.
 - ...and many more things.
 
 At the same time, IDE support is still amazing. Java is more fun to code than ever.
@@ -70,7 +73,7 @@ This is what NinjaX is about. And to be frank: it is no longer an experiment, bu
 - Freemarker won’t be part of NinjaX—this is replaced by NinjaX Templates.
 - HTTPS is not part of NinjaX.
 - No exception-based error handling to generate results.
-- Changing the server is not a goal for V1. Using Jetty for now.
+- NinjaX runs on the HttpServer built into the JDK (default) or on Jetty. Supporting more servers is not a goal.
 
 
 ## Getting Started
@@ -93,33 +96,29 @@ Which prints out the following:
 
     openjdk version "25.0.1" 2025-10-21
 
-If you are using an older version please install the latest Java version from or via apt-get or brew.
+If you are using an older version, please install the latest LTS version from [Adoptium](https://adoptium.net)
+or via your package manager (e.g. `apt` or `brew`).
 
 ### Create your first application
 
-The most simple way to kickstart your NinjaX application is to download our archetype from here.
-
-You can also use the command line like so:
-
-```bash
-wget https://github.com/raphaelbauer/ninjax-demo-todo/archive/refs/heads/main.zip
-unzip main.zip
-```
-
-This will create a directory called `ninjax-demo-todo` which contains a full NinjaX project that is ready to go.
-
-### Running the application
-
-Starting the project is simple:
+The quickest way to start is the todo demo in this repository (`ninjax-demo-todo`). It uses a database,
+templates, JSON and tests, so it shows all the parts of a NinjaX application. Clone the repository, install
+the framework modules once and start the demo:
 
 ```bash
-./mvnw install -DskipTests   # once, in the root directory: builds and installs the framework modules
+git clone https://github.com/raphaelbauer/ninjax.git
+cd ninjax
+./mvnw install -DskipTests   # once: builds the framework modules and installs them into ~/.m2
 cd ninjax-demo-todo
 ../mvnw ninjax:run           # starts Ninja's SuperDevMode
 ```
 
-This starts Ninja's SuperDevMode. Simply open http://localhost:8081 in your browser.
-You'll see the NinjaX demo project ready to work on.
+Simply open http://localhost:8081 in your browser. You'll see the NinjaX demo project ready to work on.
+
+The demo uses the Maven wrapper of the repository (`../mvnw`) and the framework modules from `~/.m2`.
+After pulling new commits, run `./mvnw install -DskipTests` in the root directory again.
+To start your own application, copy the demo or start from scratch as described in
+[Use NinjaX in your own project](#use-ninjax-in-your-own-project).
 
 SuperDevMode runs the application in its own JVM and restarts it when `target/` changes. A compile writes many
 files, so it waits until nothing changed for a second and then restarts once. Options:
@@ -161,6 +160,74 @@ server.join();  // blocks until the server is stopped
 server.stop();  // stops it (also via try-with-resources)
 ```
 
+### Use NinjaX in your own project
+
+NinjaX is released to Maven Central with the group id `org.r10r`. Pick the modules you need:
+
+| Module | What it contains |
+|---|---|
+| `ninjax-core` | Router, request and result, filters, sessions, i18n, static assets and `NinjaHttpServer` (the JDK's HttpServer). No dependencies. |
+| `ninjax-jetty` | `NinjaJetty`, if you'd rather run on Jetty 12 |
+| `ninjax-json-jackson` | `Json`: render and parse JSON with Jackson 3 |
+| `ninjax-template` | NinjaX Templates (`NinjaHtmlTemplate`, `Html`) |
+| `ninjax-db-flyway` | Database migrations with Flyway |
+| `ninjax-db-hikari` | Connection pools with HikariCP |
+| `ninjax-db-jdbi` | SQL with JDBI 3 |
+| `ninjax-test-utils` | `TestRequestBuilder`, `ResultAssertions` and `HttpTestClient` for your tests |
+| `ninjax-maven-plugin` | `mvn ninjax:run` (SuperDevMode) and `mvn ninjax:generateSecret` |
+
+The database modules bring Flyway, HikariCP and JDBI with them. Add the JDBC driver of your database yourself,
+e.g. `com.h2database:h2` or `org.postgresql:postgresql`.
+
+```xml
+<properties>
+    <ninjax.version>0.7.0</ninjax.version> <!-- or newer, see the Maven Central badge at the top -->
+</properties>
+
+<dependencies>
+    <dependency>
+        <groupId>org.r10r</groupId>
+        <artifactId>ninjax-core</artifactId>
+        <version>${ninjax.version}</version>
+    </dependency>
+    <!-- more modules the same way, e.g. ninjax-json-jackson -->
+    <dependency>
+        <groupId>org.r10r</groupId>
+        <artifactId>ninjax-test-utils</artifactId>
+        <version>${ninjax.version}</version>
+        <scope>test</scope>
+    </dependency>
+</dependencies>
+
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.r10r</groupId>
+            <artifactId>ninjax-maven-plugin</artifactId>
+            <version>${ninjax.version}</version>
+            <configuration>
+                <mainClass>com.example.Application</mainClass> <!-- the class ninjax:run starts -->
+            </configuration>
+        </plugin>
+    </plugins>
+</build>
+```
+
+Every application needs a `conf/application.conf` on the classpath, e.g. in `src/main/resources/conf/`.
+The session cookie is signed with `application.secret`, so NinjaX doesn't start without one:
+
+```properties
+ninja.port=8080
+# Generate your own secret with 'mvn ninjax:generateSecret'. Don't commit the secret of your production system.
+application.secret=<the secret printed by mvn ninjax:generateSecret>
+# Send the session cookie over plain http too. Only for local development, the default is true.
+application.session.cookie.secure=false
+```
+
+`mvn ninjax:generateSecret` prints a new random secret (32 bytes, Base64-encoded). How to set it in production
+without writing it into `application.conf` is described in
+[Configuration properties in production](#configuration-properties-in-production).
+
 ## Basic concepts
 
 ### A Hello World Example
@@ -186,16 +253,19 @@ public class Application {
         );
         
         // Start the server and handle all incoming requests...
-        new NinjaJetty(router, ninjaProperties);
+        new NinjaHttpServer(router, ninjaProperties);
     }
 }
 ```
+
+It needs only `ninjax-core` and a `conf/application.conf` with an `application.secret`
+(see [Use NinjaX in your own project](#use-ninjax-in-your-own-project)).
 
 ### Real Application Layout
 
 The core principles of NinjaX stay the same. For large and small applications alike:
 - conf/application.conf contains all configuration as simple key value pairs
-- A main application file (e.g. TodoApplication contains all routes and wires together
+- A main application file (e.g. `TodoApplication`) contains all routes and wires together
 all application components (services, repositories etc).
 - By convention ...Controller classes contain all controller like logic and render the output.
 - html of view classes is next to their Java classes that render the output.
@@ -206,49 +276,52 @@ In the demo project (with database and one domain) this looks like the following
 ```bash
 ├── pom.xml
 └── src
-    ├── main
-    │   ├── java
-    │   │   ├── conf
-    │   │   │   ├── application.conf                                 # Default location for NinjaX configuration
-    │   │   │   └── logging.properties                               # Logging configuration (java.util.logging)
-    │   │   ├── migrations                                           # Flyway database migrations
-    │   │   │   └── default
-    │   │   │       └── V1__Create_tasks_table.sql
-    │   │   └── org
-    │   │       └── r10r
-    │   │           └── ninjax
-    │   │               └── demo
-    │   │                   └── todo
-    │   │                       ├── TodoApplication.java             # Main bootstrapping class
-    │   │                       ├── tasks                            # Domain tasks
-    │   │                       │   ├── Task.java                
-    │   │                       │   ├── TaskRepository.java          # DB repository
-    │   │                       │   ├── TaskService.java             
-    │   │                       │   ├── TodoController.java          # Controller - referenced from TodoApplications
-    │   │                       │   └── views                        # All views for this html app
-    │   │                       │       ├── TaskFormTemplate.java
-    │   │                       │       ├── TaskItemTemplate.html
-    │   │                       │       ├── TaskItemTemplate.java
-    │   │                       │       ├── TaskListTemplate.java
-    │   │                       │       └── TodoTemplateService.java
-    │   │                       └── views                            # Enclosing layout for all templates
-    │   │                           ├── LayoutTemplate.html
-    │   │                           └── LayoutTemplate.java
-    │   └── resources
-    └── test                                                         # Tests live here
-        ├── java
-        │   └── org
-        │       └── r10r
-        │           └── ninjax
-        │               └── demo
-        │                   └── todo
-        │                       ├── TaskRepositoryTest.java
-        │                       ├── TaskServiceTest.java
-        │                       ├── TodoApplicationIntegrationTest.java
-        │                       └── TodoControllerTest.java
-        └── resources                                                # Test config will override normal config
-            └── conf
-                └── application.conf
+    ├── main
+    │   └── java                                                     # Java code, html and config side by side
+    │       ├── conf
+    │       │   ├── application.conf                                 # Default location for NinjaX configuration
+    │       │   └── logging.properties                               # Logging configuration (java.util.logging)
+    │       ├── migrations                                           # Flyway database migrations
+    │       │   └── default
+    │       │       └── V1__Create_tasks_table.sql
+    │       └── org
+    │           └── r10r
+    │               └── ninjax
+    │                   └── demo
+    │                       └── todo
+    │                           ├── TodoApplication.java             # Main bootstrapping class
+    │                           ├── tasks                            # Domain tasks
+    │                           │   ├── Task.java
+    │                           │   ├── TaskRepository.java          # DB repository
+    │                           │   ├── TaskService.java
+    │                           │   ├── TodoController.java          # Controller - referenced from TodoApplication
+    │                           │   └── views                        # All views for this html app
+    │                           │       ├── TaskFormTemplate.java
+    │                           │       ├── TaskItemTemplate.html
+    │                           │       ├── TaskItemTemplate.java
+    │                           │       ├── TaskListTemplate.java
+    │                           │       └── TodoTemplateService.java
+    │                           └── views                            # Enclosing layout for all templates
+    │                               ├── LayoutTemplate.html
+    │                               └── LayoutTemplate.java
+    └── test                                                         # Tests live here
+        ├── java
+        │   └── org
+        │       └── r10r
+        │           └── ninjax
+        │               └── demo
+        │                   └── todo
+        │                       ├── TodoApplicationIntegrationTest.java  # Starts the app, sends real HTTP requests
+        │                       └── tasks                                # Same package as the code under test
+        │                           ├── TaskRepositoryTest.java
+        │                           ├── TaskServiceTest.java
+        │                           ├── TestDatabase.java                # In-memory H2 database for the tests
+        │                           ├── TodoControllerTest.java
+        │                           └── views
+        │                               └── TaskItemTemplateTest.java
+        └── resources                                                # Test config will override normal config
+            └── conf
+                └── application.conf
 ```
 
 ### Configuration properties
@@ -346,16 +419,18 @@ Templates are basically Java classes that generate HTML strings. You can compose
 
 What NinjaX Templates can do:
 - Replacing of variables in .html file using {{...}}
-- Escaping of unsafe content by default. Use new Html(...) to not escape it.
+- Escaping of unsafe content by default. Use `new Html(...)` to not escape it.
 
 What NinjaX Templates can't do:
 - No control logic. You can freely iterate and assemble your templates. But you have to do this
 in the Java class that reads the html.
 
-This simplicity allows Ninja Templates to live without any special compiler support. At the same time
+This simplicity allows NinjaX Templates to live without any special compiler support. At the same time
 they are really simple and easy to understand.
 
-**Example View Composition:**
+**Example: one task of the todo list**
+
+`TaskItemTemplate.html`, next to the Java class:
 
 ```html
 <div class="task">
@@ -363,7 +438,7 @@ they are really simple and easy to understand.
 </div>
 ```
 
-**Layout Template:**
+`TaskItemTemplate.java`:
 
 ```java
 public class TaskItemTemplate {
@@ -376,23 +451,25 @@ public class TaskItemTemplate {
         String completedText = task.completed() ? "✅ " : "⏳ ";
 
         var parameters = Map.of(
-                "completedText", completedText,    // Add the text. Escaped by default.
-                "title", new Html(task.title()),   // Do not escape the title. Only do this for strings you control. Never
-                                                   // do it for customer supplied strings.
+                "completedText", completedText,
+                "title", task.title()   // typed in by a user: escaped, like every String
         );
-        
-        // Replace placeholders {{ ... }} with your parameters. Escaped by default. Unsafe when you use new Html(...)
+
+        // Replace placeholders {{ ... }} with your parameters
         var templateWithVariables = NinjaHtmlTemplateTool.replacePlaceholders(TEMPLATE, parameters);
 
         var template = new NinjaHtmlTemplate();
         template.appendHtml(templateWithVariables);
 
         return template;
-
     }
-
 }
 ```
+
+Strings are always escaped, so a title like `<script>...</script>` shows up as text. Wrap a value in
+`new Html(...)` only if it is HTML you wrote yourself, e.g. `"icon", new Html("<i class=\"icon-check\"></i>")`.
+Never wrap anything a user typed in. A rendered `NinjaHtmlTemplate` can be a parameter, too: it is inserted unescaped,
+which is how `LayoutTemplate` wraps the task list in the page.
 
 ### Working with JSON
 
@@ -407,25 +484,44 @@ Annotations such as `@JsonProperty` still come from `com.fasterxml.jackson.annot
 
 ```java
 import org.r10r.ninjax.json.Json;
+import tools.jackson.core.type.TypeReference;
 
 public class TodoController {
 
+    private final TaskService taskService;
     private final Json json;
-    
-    public TodoController(Json json) {
+
+    public TodoController(TaskService taskService, Json json) {
+        this.taskService = taskService;
         this.json = json;
     }
 
+    // Render: GET /tasks.json
     public Result getTasksJson(Request request) {
-        List<Task> tasks = taskService.findAll();
-        
+        List<Task> tasks = taskService.findAny();
+
         return Result.builder()
                 .status(Result.SC_200_OK)
                 .json(json.json(tasks))
                 .build();
     }
+
+    // Parse: POST /api/tasks with a body like {"title": "Buy milk"}
+    public Result createTaskFromJson(Request request) {
+        Optional<NewTask> newTask = json.getJsonBody(request, new TypeReference<NewTask>() {});
+        if (newTask.isEmpty()) {
+            return Result.badRequest("Invalid JSON");
+        }
+        taskService.create(new Task(null, newTask.get().title(), "", LocalDateTime.now(), false));
+        return Result.builder().status(Result.SC_201_CREATED).build();
+    }
+
+    public record NewTask(String title) {}
 }
 ```
+
+`getJsonBody` returns an empty `Optional` if the body is no valid JSON for the type. A body larger than
+`ninja.http.maxUploadBytes` is answered with `413` (see [Uploading files](#uploading-files)).
 
 ## Advanced topics
 
@@ -457,7 +553,8 @@ anyone who has the cookie can read its content. Store ids (e.g. a user id) in th
 tokens or other secrets.
 
 Every session expires after `application.session.expire_time_in_seconds` (default: 30 days). The expiry is
-sliding: each `Result.withNinjaSession(...)` gives the session a fresh lifetime, so active users stay logged in.
+sliding: each `Result.builder().withNinjaSession(...)` gives the session a fresh lifetime, so active users stay
+logged in.
 Servers may differ by up to 60 seconds in their clocks, which matters if several instances share the sessions.
 
 Keep the session small. The keys `exp`, `iat` and `nbf` are reserved for the cookie's dates. A session too large
@@ -472,7 +569,21 @@ public Result login(Request request) {
             .redirect("/")
             .build();
 }
+
+public Result account(Request request) {
+    Optional<String> userId = request.getNinjaSession().flatMap(session -> session.get("userId"));
+    // ...
+}
+
+public Result logout(Request request) {
+    return Result.builder()
+            .deleteNinjaSession()
+            .redirect("/")
+            .build();
+}
 ```
+
+A result without `withNinjaSession(...)` or `deleteNinjaSession()` leaves the session cookie as it is.
 
 ### CSRF protection
 Browsers send your session cookie with every request to your application, also when a page on another website
@@ -525,7 +636,7 @@ NinjaX supports relational databases out of the box using [Flyway](https://githu
 [Hikari](https://github.com/brettwooldridge/HikariCP) for connection pooling and JDBI for creating SQL.
 
 NinjaX deliberately does not support JPA right now. [JDBI](https://jdbi.org/) is an excellent alternative to create SQL.
-And it does not add any magic that is hard to reason about (as withn JPA).
+And it does not add any magic that is hard to reason about (as with JPA).
 
 **Setup in `Application.java`:**
 
@@ -560,11 +671,13 @@ public class TaskRepository {
 
     public TaskRepository(NinjaJdbi ninjaJdbi) {
         this.jdbi = ninjaJdbi.getJdbi("default");
+        // Map rows to the Task record via its constructor. Columns like created_at match createdAt.
+        this.jdbi.registerRowMapper(ConstructorMapper.factory(Task.class));
     }
 
-    public List<Task> findAll() {
+    public List<Task> findAny() {
         return jdbi.withHandle(handle ->
-            handle.createQuery("SELECT * FROM tasks")
+            handle.createQuery("SELECT id, title, description, created_at, completed FROM tasks")
                   .mapTo(Task.class)
                   .list()
         );
@@ -572,15 +685,21 @@ public class TaskRepository {
 }
 ```
 
+`"default"` is the datasource name from `application.datasource.default.*` in `application.conf`.
+
 ### Internationalization
 NinjaX supports I18N via message bundles.
 
-- Messages bundles in "root" (Java convention) (e.g., `messages.properties`, `messages_de.properties`)
+- Message bundles live in the root of the classpath (Java convention), e.g. `messages.properties`, `messages_de.properties`
 - Message bundles are UTF-8.
-- Define supported languages in `application.conf`: `application.languages=en,de`
+- Define supported languages in `application.conf`: `application.languages=en,de`. The first one is the default.
 
 ```java
-// In your controller
+// In your Application class
+var ninjaMessages = new NinjaMessages(ninjaProperties);
+// ... pass ninjaMessages to your controllers
+
+// In your controller. messages.properties contains: login.welcome=Welcome, {0}!
 var locale = request.getLocale();
 var message = ninjaMessages.getMessage("login.welcome", locale, "User");
 ```
@@ -617,7 +736,7 @@ public class Application {
         router.GET("/assets/{fileName: .*}").with(assetsController::serveStatic);
         
         // Start the server and handle all incoming requests...
-        new NinjaJetty(router, ninjaProperties);
+        new NinjaHttpServer(router, ninjaProperties);
     }
 }
 ```
@@ -710,16 +829,67 @@ added.
 
 
 ### Testing
-NinjaX applications are easy to test using `HttpTestClient` for integration tests.
+Controllers are plain functions from `Request` to `Result`, so most tests need no server at all.
+`ninjax-test-utils` (scope `test`) contains the helpers used below.
+
+**Controller unit test** with `TestRequestBuilder` and `ResultAssertions`:
 
 ```java
-@Test
-void testCreateTask() throws IOException {
-    HttpTestClient client = HttpTestClient.localhost(TEST_PORT);
-    
-    var response = client.post("/tasks", Map.of("title", "Buy milk"));
-    
-    assertThat(response.statusCode()).isEqualTo(303);
+class TodoControllerTest {
+
+    // Real service on a fresh in-memory H2 database, no mocks (see TestDatabase in the demo)
+    private final TaskService taskService = new TaskService(TestDatabase.taskRepository());
+    private final TodoController controller =
+            new TodoController(taskService, new TodoTemplateService(), new Json());
+
+    @Test
+    void addTask_createsTheTaskAndRedirectsToTheList() {
+        // given
+        Request request = TestRequestBuilder.create("POST", "/tasks")
+                .parameter("title", "Buy milk")
+                .build();
+
+        // when
+        Result result = controller.addTask(request);
+
+        // then
+        ResultAssertions.assertThat(result).hasRedirectTo("/");
+        assertThat(taskService.findAny()).hasSize(1);
+    }
+}
+```
+
+`TestRequestBuilder.create(...)` takes the route as registered in the router. For a route with path parameters,
+set the actual path too: `TestRequestBuilder.create("GET", "/tasks/{id}").requestPath("/tasks/42")` makes
+`request.getPathParameter("id")` return `42`.
+
+**Integration test** with `HttpTestClient`: start the whole application on a free port and send real HTTP requests.
+
+```java
+class TodoApplicationIntegrationTest {
+
+    static TodoApplication app;
+
+    @BeforeAll
+    static void startApplication() {
+        System.setProperty("ninja.port", "0"); // the OS picks a free port
+        app = new TodoApplication();           // returns once the server accepts requests
+        System.clearProperty("ninja.port");
+    }
+
+    @AfterAll
+    static void stopApplication() {
+        app.stop();
+    }
+
+    @Test
+    void createTask() throws IOException {
+        HttpTestClient client = HttpTestClient.localhost(app.server.port());
+
+        var response = client.post("/tasks", Map.of("title", "Buy milk"));
+
+        assertThat(response.statusCode()).isEqualTo(303); // HttpTestClient doesn't follow redirects
+    }
 }
 ```
 
@@ -731,24 +901,63 @@ Since NinjaX is just plain Java, you can debug it like any other Java applicatio
 
 ## Deployment
 
-NinjaX applications are packaged as FAT jars using the 
-[maven-shade-plugin](https://maven.apache.org/plugins/maven-shade-plugin/) plugin.
+Package your application as one jar that contains all dependencies (a "fat jar") with the
+[maven-shade-plugin](https://maven.apache.org/plugins/maven-shade-plugin/). The demo does exactly this:
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-shade-plugin</artifactId>
+    <version>3.6.2</version>
+    <executions>
+        <execution>
+            <phase>package</phase>
+            <goals>
+                <goal>shade</goal>
+            </goals>
+            <configuration>
+                <outputFile>${project.build.directory}/app.jar</outputFile>
+                <createDependencyReducedPom>false</createDependencyReducedPom>
+                <transformers>
+                    <!-- Jetty and Flyway find their parts via META-INF/services: merge these files -->
+                    <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                    <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                        <mainClass>com.example.Application</mainClass>
+                    </transformer>
+                </transformers>
+                <filters>
+                    <filter>
+                        <artifact>*:*</artifact>
+                        <excludes>
+                            <exclude>module-info.class</exclude>
+                            <exclude>META-INF/versions/*/module-info.class</exclude>
+                            <exclude>META-INF/*.SF</exclude>
+                            <exclude>META-INF/*.DSA</exclude>
+                            <exclude>META-INF/*.RSA</exclude>
+                        </excludes>
+                    </filter>
+                </filters>
+            </configuration>
+        </execution>
+    </executions>
+</plugin>
+```
 
 1. Build the project:
    ```bash
-   mvn clean package
+   ./mvnw clean package
    ```
-2. Run the generated JAR:
+2. Run the generated jar:
    ```bash
-   java -jar target/my-app-1.0-SNAPSHOT.jar
+   java -jar target/app.jar
    ```
 
-In production environments you'd override certain properties in your application.conf´
-using system variables which you can do with -Dkey=value
+The build warns about a few files that are in more than one jar (licenses, manifests, `conf/logging.properties`).
+That is expected: for each name the jar keeps the first file, and your own project comes first. So if your project
+has a `conf/logging.properties`, it wins over the default one of `ninjax-core`.
 
-```bash
-java -Dninja.port=9000 -Dapplication.secret=prod_secret -jar my-app.jar
-```
+In production, set the port, `application.secret` and the database credentials with system properties as described
+in [Configuration properties in production](#configuration-properties-in-production).
 
 ## Contributing
 ### Deployment to Maven Central

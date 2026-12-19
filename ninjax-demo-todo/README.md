@@ -5,6 +5,7 @@ A simple task list application demonstrating the NinjaX Java web framework with 
 ## Features
 
 - ✅ Add new tasks via HTML form
+- ↩️ Mark tasks as completed (and undo it)
 - 🗑️ Delete tasks
 - 📋 View all tasks in a clean web interface
 - 🔗 JSON API endpoint at `/tasks.json`
@@ -12,9 +13,9 @@ A simple task list application demonstrating the NinjaX Java web framework with 
 ## Architecture
 
 - **Framework**: NinjaX (modern Java web framework)
-- **Database**: H2 in-memory database with JDBI
+- **Database**: H2 file database (`tmp_db.mv.db` in the working directory) with JDBI
 - **Migrations**: Flyway database migrations
-- **Template**: Inline HTML generation
+- **Template**: NinjaX Templates (`ninjax-template`), the HTML files sit next to their Java classes
 - **JSON**: Jackson for JSON serialization
 - **Server**: JDK built-in HttpServer (default) or Jetty
 - **Logging**: java.util.logging, configured in `conf/logging.properties`
@@ -53,6 +54,16 @@ Set the default in `conf/application.conf` or override it on the command line:
 ```
 
 The integration test `TodoApplicationIntegrationTest` runs every test against both servers.
+
+### Packaging
+
+`../mvnw package` also builds `target/app.jar`, a single jar with all dependencies
+(via the `maven-shade-plugin`). Start it with plain Java:
+
+```bash
+java -jar target/app.jar
+java -Dninja.server=jetty -jar target/app.jar
+```
 
 ### Using the Application
 

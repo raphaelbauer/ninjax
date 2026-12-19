@@ -43,6 +43,7 @@ cd ninjax-demo-todo
 mvn clean package
 mvn exec:java                       # runs on the JDK HttpServer (default)
 mvn exec:java -Dninja.server=jetty  # runs on Jetty
+java -jar target/app.jar            # the fat jar built by maven-shade-plugin during package
 ```
 
 The demo runs on http://localhost:8081 by default.
