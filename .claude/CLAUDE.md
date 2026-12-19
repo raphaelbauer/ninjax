@@ -70,6 +70,16 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `Router.Route` is a static nested class with `match(path)`. Tests create one with `new Router.Route(...)`.
 
 ## HTTP server notes
+- **One pipeline for both servers**: `NinjaRequestHandler` (ninjax-core, `org.r10r.ninjax.core.server`) does routing,
+  building the Request, filters/controller, session cookie, default headers, HEAD and error responses. The servers
+  only implement `ServerRequest` (`JdkServerRequest`, `JettyServerRequest`) and copy the `ServerResponse` into their
+  own response. Put new request/response behavior into the handler, so both servers get it. Test it there with a
+  fake `ServerRequest` (see `NinjaRequestHandlerTest`), no server needed.
+- JDK server internals are split into package-private classes: `RequestBodyParser` (query + form bodies),
+  `MultipartParser`, `CookieHeaders`, `ConcurrencyLimitHandler`. Unit tests drive them with `FakeHttpExchange`.
+- `LimitedInputStream` is public because Jetty uses it too: both servers limit bodies without Content-Length (chunked)
+  while they are read.
+- Server settings (port, limits, timeouts) and their defaults live in one place: `ServerSettings.from(ninjaProperties)`.
 - **HEAD**: the JDK `HttpServer` logs a warning and throws on body writes if a HEAD response is sent with a content
   length >= 0, so use `sendResponseHeaders(status, -1)`. Jetty silently drops HEAD body bytes itself.
   Both servers skip the `OutputStreamRenderer` for HEAD.

@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.r10r.ninjax.core.server.NinjaHttpServer.NinjaHttpServerHelper;
 
 class RequestHeadersTest {
 
@@ -64,7 +63,7 @@ class RequestHeadersTest {
         jdkHeaders.add("X-CSRF-Token", "abc");
 
         // when
-        Request.Headers headers = NinjaHttpServerHelper.extractHeaders(jdkHeaders);
+        Request.Headers headers = new Request.Headers(jdkHeaders);
 
         // then
         assertThat(headers.get("Content-Type")).hasValue("text/plain");

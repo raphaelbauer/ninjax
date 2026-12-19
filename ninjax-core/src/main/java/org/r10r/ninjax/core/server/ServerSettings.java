@@ -1,0 +1,51 @@
+package org.r10r.ninjax.core.server;
+
+import org.r10r.ninjax.core.properties.NinjaProperties;
+
+/**
+ * The settings of the HTTP servers, read from NinjaProperties. NinjaHttpServer uses all of them, NinjaJetty only
+ * port and maxUploadBytes.
+ *
+ * @param port ninja.port (default 8080)
+ * @param maxUploadBytes ninja.http.maxUploadBytes (default 10 MiB): max request body size, 413 beyond
+ * @param maxInMemoryBytes ninja.http.maxInMemoryBytes (default 10 MiB): max size of a multipart text field,
+ *        413 beyond. Text fields become String parameters, so they are kept in memory.
+ * @param maxConcurrentRequests ninja.http.maxConcurrentRequests (default 1000): requests beyond this are
+ *        answered with 503 right away instead of piling up. Worst case memory for buffered bodies is roughly
+ *        maxConcurrentRequests * maxUploadBytes.
+ * @param maxRequestTimeSeconds ninja.http.maxRequestTimeSeconds (default 60): max time from the first byte of a
+ *        request until its body is fully read. Protects against slow clients (slowloris). 0 = no limit.
+ * @param maxResponseTimeSeconds ninja.http.maxResponseTimeSeconds (default 300): max time from the fully read
+ *        request until the response is fully written (controller time included). 0 = no limit.
+ */
+public record ServerSettings(
+        int port,
+        long maxUploadBytes,
+        long maxInMemoryBytes,
+        int maxConcurrentRequests,
+        long maxRequestTimeSeconds,
+        long maxResponseTimeSeconds) {
+
+    private static final int DEFAULT_PORT = 8080;
+    private static final long DEFAULT_LIMIT_BYTES = 10L * 1024L * 1024L; // 10 MiB
+
+    // Virtual threads make waiting requests cheap, so the cap is well above the classic 200 thread pools of
+    // Jetty/Tomcat. We answer 503 instead of queueing, so a too low cap would reject normal bursts.
+    private static final int DEFAULT_MAX_CONCURRENT_REQUESTS = 1000;
+
+    // Request time covers slow uploads too: 60s still allows a 10 MiB body at ~1.4 Mbit/s.
+    // Response time includes controller time and streaming large responses, so it is more generous.
+    private static final long DEFAULT_MAX_REQUEST_TIME_SECONDS = 60;
+    private static final long DEFAULT_MAX_RESPONSE_TIME_SECONDS = 300;
+
+    public static ServerSettings from(NinjaProperties ninjaProperties) {
+        return new ServerSettings(
+                ninjaProperties.getInt("ninja.port").orElse(DEFAULT_PORT),
+                ninjaProperties.getLong("ninja.http.maxUploadBytes").orElse(DEFAULT_LIMIT_BYTES),
+                ninjaProperties.getLong("ninja.http.maxInMemoryBytes").orElse(DEFAULT_LIMIT_BYTES),
+                Math.max(1, ninjaProperties.getInt("ninja.http.maxConcurrentRequests")
+                        .orElse(DEFAULT_MAX_CONCURRENT_REQUESTS)),
+                ninjaProperties.getLong("ninja.http.maxRequestTimeSeconds").orElse(DEFAULT_MAX_REQUEST_TIME_SECONDS),
+                ninjaProperties.getLong("ninja.http.maxResponseTimeSeconds").orElse(DEFAULT_MAX_RESPONSE_TIME_SECONDS));
+    }
+}

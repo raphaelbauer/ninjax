@@ -63,6 +63,21 @@ class NinjaJettyContentLengthTest {
     }
 
     @Test
+    void unknownPath_isAnswered404_withTheSameHeadersAsTheJdkServer() throws Exception {
+        // when
+        HttpResponse<String> response = httpClient.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/does-not-exist")).build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).isEqualTo("Opsi. Not found");
+        assertThat(response.headers().firstValue("Content-Type")).hasValue("text/plain;charset=utf-8");
+        assertThat(response.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(response.headers().firstValue("Content-Length")).hasValue("15");
+    }
+
+    @Test
     void htmlBody_isSentWithContentLength() throws Exception {
         // when
         HttpResponse<String> response = get("/html");

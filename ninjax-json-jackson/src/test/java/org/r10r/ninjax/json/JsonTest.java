@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.r10r.ninjax.core.PayloadTooLargeException;
 import org.r10r.ninjax.core.Request;
 import org.r10r.ninjax.core.Result;
-import org.r10r.ninjax.core.server.NinjaHttpServer.NinjaHttpServerHelper;
 import org.r10r.ninjax.test.TestRequest;
 import org.r10r.ninjax.json.testhelper.JsonTestHelper;
 import org.r10r.ninjax.json.testhelper.JsonTestHelper.TestPerson;
@@ -155,7 +155,7 @@ class JsonTest {
         InputStream tooLargeStream = new InputStream() {
             @Override
             public int read() throws IOException {
-                throw new NinjaHttpServerHelper.PayloadTooLargeException("Request body exceeded maxUploadBytes=10");
+                throw new PayloadTooLargeException("Request body exceeded maxUploadBytes=10");
             }
         };
         Request request = createTestRequest(() -> tooLargeStream);
@@ -165,7 +165,7 @@ class JsonTest {
                 () -> json.getJsonBody(request, new TypeReference<TestPerson>() {}));
 
         // Then the limit violation is kept in the cause chain instead of becoming an empty Optional
-        assertThat(NinjaHttpServerHelper.isCausedByPayloadTooLarge(thrown)).isTrue();
+        assertThat(PayloadTooLargeException.isCauseOf(thrown)).isTrue();
     }
 
     @Test
