@@ -56,9 +56,8 @@ public class NinjaSessionConverter {
 
         this.secretKeyForSessionSigning = new SecretKeySpec(decodedKey, 0, decodedKey.length, "HmacSHA256");
 
-        this.sessionExpiryTimeInSeconds = ninjaProperties.get("application.session.expire_time_in_seconds").map(v -> Long.valueOf(v));
-        this.sessionCookieSecure = ninjaProperties.get("application.session.cookie.secure")
-                .map(v -> Boolean.parseBoolean(v))
+        this.sessionExpiryTimeInSeconds = ninjaProperties.getLong("application.session.expire_time_in_seconds");
+        this.sessionCookieSecure = ninjaProperties.getBoolean("application.session.cookie.secure")
                 .orElse(true); // Default to true (secure) if not specified
         this.sessionCookieSameSite = extractSessionCookieSameSite(ninjaProperties, sessionCookieSecure);
     }
@@ -125,18 +124,20 @@ public class NinjaSessionConverter {
     }
 
     public NinjaCookie createCookieToRemoveNinjaSession() {
-        int REMOVE_SESSION_MAX_AGE = 0;
-        var cookie = new NinjaCookie(
+        int removeSessionMaxAge = 0;
+        return sessionCookie("", removeSessionMaxAge);
+    }
+
+    private NinjaCookie sessionCookie(String value, int maxAge) {
+        return new NinjaCookie(
                 NINJA_SESSION_COOKIE_NAME,
-                "",
+                value,
                 Optional.empty(),
-                REMOVE_SESSION_MAX_AGE,
+                maxAge,
                 Optional.of(NINJA_SESSION_PATH),
-                sessionCookieSecure ? Secure.Yes : Secure.No,
+                Secure.ofBoolean(sessionCookieSecure),
                 HttpOnly.Yes,
                 Optional.of(sessionCookieSameSite));
-
-        return cookie;
     }
 
     public NinjaCookie createCookieWithInformationOfNinjaSession(NinjaSession ninjaSession) {
@@ -168,18 +169,7 @@ public class NinjaSessionConverter {
         var maxAge = expiryInstant.map(i -> (int) Math.clamp(Duration.between(now, i).getSeconds(), 0, Integer.MAX_VALUE))
                 .orElse(BROWSER_SESSION_COOKIE_MAX_AGE);
 
-        //build cookie from jwt
-        var cookie = new NinjaCookie(
-                NINJA_SESSION_COOKIE_NAME,
-                jws,
-                Optional.empty(),
-                maxAge,
-                Optional.of(NINJA_SESSION_PATH),
-                sessionCookieSecure ? Secure.Yes : Secure.No,
-                HttpOnly.Yes,
-                Optional.of(sessionCookieSameSite));
-
-        return cookie;
+        return sessionCookie(jws, maxAge);
     }
 
 }

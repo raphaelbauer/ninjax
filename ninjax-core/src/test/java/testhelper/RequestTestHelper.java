@@ -1,52 +1,25 @@
 package testhelper;
 
-import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
-import org.r10r.ninjax.core.PathParameterExtractor;
 import org.r10r.ninjax.core.Request;
 import org.r10r.ninjax.core.Result;
 import org.r10r.ninjax.core.Router;
 
 public class RequestTestHelper {
 
-    public static Request createTestRequest(
-            Router router,
-            String routePath,
-            String httpMethod,
-            String requestPath
-    ) {
-        // Build a temporary route to extract path parameters
-        Router.Route route = router.new Route(
-                httpMethod,
-                routePath,
-                req -> Result.ok(), // dummy; not used by AssetsController
-                List.of()
-        );
-
-        // Extract path parameters using utility
-        var pathParams = PathParameterExtractor.extractPathParameters(
-                route.pathRegex(),
-                route.parameterNames,
-                requestPath
-        );
-
-        // Minimal request body; not used by AssetsController, but builder requires it.
-        Request.InputStreamGetter inputStreamGetter =
-                () -> new ByteArrayInputStream(new byte[0]);
-
-        Request.FileItemsGetter fileItemsGetter = fieldName -> List.of();
+    /**
+     * A request for requestPath with the path parameters of the given route.
+     */
+    public static Request createTestRequest(String routePath, String httpMethod, String requestPath) {
+        var pathParameters = new Router.Route(httpMethod, routePath, request -> Result.ok(), List.of())
+                .match(requestPath)
+                .orElseThrow(() -> new IllegalArgumentException(requestPath + " does not match " + routePath));
 
         return Request.builder()
+                .httpMethod(httpMethod)
                 .requestPath(requestPath)
-                .pathParameters(pathParams)
-                .inputStreamGetter(inputStreamGetter)
-                .fileItemsGetter(fileItemsGetter)
-                .ninjaCookies(List.of())
-                .headers(new org.r10r.ninjax.core.Request.Headers())
-                .parameters(new org.r10r.ninjax.core.Request.Parameters())
-                .ninjaSession(Optional.empty())
+                .pathParameters(pathParameters)
                 .locale(Locale.ENGLISH)
                 .build();
     }

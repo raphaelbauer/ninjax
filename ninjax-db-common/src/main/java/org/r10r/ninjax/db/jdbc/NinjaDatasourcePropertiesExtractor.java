@@ -85,8 +85,8 @@ public class NinjaDatasourcePropertiesExtractor {
 
     private Optional<NinjaDatasourceProperties.MigrationConfiguration> extractMigrationConfiguration(
             String datasourceName, String username, String password) {
-        boolean migrationEnabled = optional(datasourceName, DATASOURCE_MIGRATION_ENABLED)
-                .map(Boolean::parseBoolean)
+        boolean migrationEnabled = ninjaProperties
+                .getBoolean(DATASOURCE_PREFIX + datasourceName + "." + DATASOURCE_MIGRATION_ENABLED)
                 .orElse(false);
         if (!migrationEnabled) {
             return Optional.empty();

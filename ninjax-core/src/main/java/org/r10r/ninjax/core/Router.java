@@ -1,117 +1,155 @@
 package org.r10r.ninjax.core;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * All routes of an application. Register every route before the server starts:
+ * the server takes a snapshot of the routes when it is created.
+ *
+ * <pre>
+ * router.GET("/").with(controller::index);
+ * router.GET("/user/{id}").with(controller::getUser);
+ * router.GET("/api/{id: [0-9]+}").filter(authFilter).with(controller::getById);
+ * </pre>
+ */
 public class Router {
 
-    private final List<Route> routes = new ArrayList();
+    private final List<Route> routes = new ArrayList<>();
 
-    public RouteTmp GET(String path) {
-        return new RouteTmp("GET", path);
+    public RouteBuilder GET(String path) {
+        return new RouteBuilder("GET", path);
     }
 
-    public RouteTmp POST(String path) {
-        return new RouteTmp("POST", path);
+    public RouteBuilder POST(String path) {
+        return new RouteBuilder("POST", path);
     }
 
-    public RouteTmp PUT(String path) {
-        return new RouteTmp("PUT", path);
+    public RouteBuilder PUT(String path) {
+        return new RouteBuilder("PUT", path);
     }
 
-    public RouteTmp PATCH(String path) {
-        return new RouteTmp("PATCH", path);
+    public RouteBuilder PATCH(String path) {
+        return new RouteBuilder("PATCH", path);
     }
 
-    public RouteTmp DELETE(String path) {
-        return new RouteTmp("DELETE", path);
+    public RouteBuilder DELETE(String path) {
+        return new RouteBuilder("DELETE", path);
     }
 
     /**
      * Only needed if HEAD should behave differently from GET. Without an explicit HEAD route,
      * a HEAD request is answered by the matching GET route (the servers then send no body).
      */
-    public RouteTmp HEAD(String path) {
-        return new RouteTmp("HEAD", path);
+    public RouteBuilder HEAD(String path) {
+        return new RouteBuilder("HEAD", path);
     }
 
-    public class RouteTmp {
+    /**
+     * @return the routes in the order they were registered (a copy)
+     */
+    public List<Route> getRoutes() {
+        return List.copyOf(routes);
+    }
+
+    /**
+     * Collects the filters of one route. The route is registered by {@link #with(ControllerMethod)}.
+     */
+    public class RouteBuilder {
 
         private final String httpMethod;
         private final String path;
+        private final List<NinjaFilter> filters = new ArrayList<>();
 
-        private final List<NinjaFilter> filters = new ArrayList();
-
-        public RouteTmp(String httpMethod, String path) {
+        private RouteBuilder(String httpMethod, String path) {
             this.httpMethod = httpMethod;
             this.path = path;
         }
 
-        public RouteTmp filter(NinjaFilter ninjaFilter) {
+        /**
+         * Adds a filter. Filters run in the order they were added, before the controller method.
+         */
+        public RouteBuilder filter(NinjaFilter ninjaFilter) {
             filters.add(ninjaFilter);
             return this;
         }
 
         public void with(ControllerMethod controllerMethod) {
-            routes.add(new Route(httpMethod, path, controllerMethod, List.copyOf(filters)));
+            routes.add(new Route(httpMethod, path, controllerMethod, filters));
         }
-
     }
 
-    //public record Route(String httpMethod, String path, ControllerMethod controllerMethod) {}
-    protected List<Route> getRoutes() {
-        return routes;
-    }
-
-    public static interface ControllerMethod {
+    @FunctionalInterface
+    public interface ControllerMethod {
 
         Result executeMethod(Request request);
     }
 
-    public class Route {
+    /**
+     * One route: HTTP method, path pattern, filters and controller method.
+     *
+     * The path may contain parameters: "{id}" matches everything between two slashes,
+     * "{id: [0-9]+}" uses your own regex.
+     */
+    public static final class Route {
 
-        //Matches: {id} AND {id: .*?}
+        // Matches: {id} AND {id: .*?}
         // group(1) extracts the name of the group (in that case "id").
         // group(3) extracts the regex if defined
-        public final static Pattern PATTERN_FOR_VARIABLE_PARTS_OF_ROUTE
-                = Pattern.compile("\\{(.*?)(:\\s(.*?))?\\}");
+        private static final Pattern PATTERN_FOR_VARIABLE_PARTS_OF_ROUTE = Pattern.compile("\\{(.*?)(:\\s(.*?))?\\}");
 
         /**
          * This regex matches everything in between path slashes.
          */
-        private final static String VARIABLE_ROUTES_DEFAULT_REGEX = "[^/]*";
+        private static final String VARIABLE_ROUTES_DEFAULT_REGEX = "[^/]*";
 
         private final String httpMethod;
         private final String path;
         private final ControllerMethod controllerMethod;
-
+        private final List<NinjaFilter> filters;
         private final Pattern pathRegex;
 
         /**
          * Names of the path parameters in the order they appear, e.g. ["id", "slug"] for
          * "/users/{id: [0-9]+}/posts/{slug}".
          */
-        public final List<String> parameterNames;
-
-        public final List<NinjaFilter> filters;
+        private final List<String> parameterNames;
 
         public Route(String httpMethod, String path, ControllerMethod controllerMethod, List<NinjaFilter> filters) {
             this.httpMethod = httpMethod;
             this.path = path;
             this.controllerMethod = controllerMethod;
+            this.filters = List.copyOf(filters);
             this.pathRegex = Pattern.compile(convertRawUriToRegex(path));
             this.parameterNames = parseParameterNames(path);
-            this.filters = filters;
         }
 
-        public Pattern pathRegex() {
-            return pathRegex;
+        /**
+         * Matches the raw (still percent-encoded) request path against this route.
+         *
+         * @return the raw path parameters if the path matches, empty otherwise
+         */
+        public Optional<Map<String, String>> match(String requestPath) {
+            Matcher matcher = pathRegex.matcher(requestPath);
+            if (!matcher.matches()) {
+                return Optional.empty();
+            }
+            // Each path parameter has a synthetic named group "p0", "p1", ... (see convertRawUriToRegex).
+            // Reading by these names stays correct if a user regex contains capturing groups of its own.
+            Map<String, String> pathParameters = new HashMap<>();
+            for (int i = 0; i < parameterNames.size(); i++) {
+                pathParameters.put(parameterNames.get(i), matcher.group("p" + i));
+            }
+            return Optional.of(Map.copyOf(pathParameters));
         }
 
-        public ControllerMethod controllerMethod() {
-            return controllerMethod;
+        public String httpMethod() {
+            return httpMethod;
         }
 
         /**
@@ -121,8 +159,16 @@ public class Router {
             return path;
         }
 
-        public String httpMethod() {
-            return httpMethod;
+        public ControllerMethod controllerMethod() {
+            return controllerMethod;
+        }
+
+        public List<NinjaFilter> filters() {
+            return filters;
+        }
+
+        public List<String> parameterNames() {
+            return parameterNames;
         }
 
         private static List<String> parseParameterNames(String path) {
@@ -135,10 +181,8 @@ public class Router {
         }
 
         private static String convertRawUriToRegex(String rawUri) {
-
             Matcher matcher = PATTERN_FOR_VARIABLE_PARTS_OF_ROUTE.matcher(rawUri);
-
-            StringBuffer stringBuffer = new StringBuffer();
+            StringBuilder regex = new StringBuilder();
 
             // Each path variable becomes a synthetically named capturing group ("p0", "p1", ...).
             // Looking values up by these synthetic names (rather than by group position) makes
@@ -146,33 +190,20 @@ public class Router {
             // inner groups simply become harmless anonymous captures we never read. Synthetic
             // names also avoid relying on the parameter name being a valid Java group identifier.
             int groupIndex = 0;
-
             while (matcher.find()) {
-
-                // By convention group 3 is the regex if provided by the user.
-                // If it is not provided by the user the group 3 is null.
-                String namedVariablePartOfRoute = matcher.group(3);
-                String innerRegex = (namedVariablePartOfRoute != null)
-                        ? namedVariablePartOfRoute
-                        : VARIABLE_ROUTES_DEFAULT_REGEX;
-
-                String namedVariablePartOfORouteReplacedWithRegex
-                        = "(?<p" + groupIndex + ">" + innerRegex + ")";
-                groupIndex++;
+                // Group 3 is the regex if provided by the user, null otherwise.
+                String userRegex = matcher.group(3);
+                String innerRegex = userRegex != null ? userRegex : VARIABLE_ROUTES_DEFAULT_REGEX;
 
                 // quoteReplacement so any $ or \ in the user regex are treated literally
                 // by appendReplacement rather than as replacement back-references.
-                matcher.appendReplacement(stringBuffer,
-                        Matcher.quoteReplacement(namedVariablePartOfORouteReplacedWithRegex));
-
+                matcher.appendReplacement(regex, Matcher.quoteReplacement("(?<p" + groupIndex + ">" + innerRegex + ")"));
+                groupIndex++;
             }
+            matcher.appendTail(regex);
 
-            // .. and we append the tail to complete the stringBuffer
-            matcher.appendTail(stringBuffer);
-
-            return "^" + stringBuffer + "$";
+            return "^" + regex + "$";
         }
-
     }
 
 }

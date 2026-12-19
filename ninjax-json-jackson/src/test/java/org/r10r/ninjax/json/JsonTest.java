@@ -286,7 +286,11 @@ class JsonTest {
 
     private String serializeToJson(Object object) {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        new Json().json(object).streamTo(baos);
+        try {
+            new Json().json(object).streamTo(baos);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
         return baos.toString(StandardCharsets.UTF_8);
     }
 

@@ -5,9 +5,12 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import org.r10r.ninjax.core.Request;
 
+/**
+ * Ready-made requests for controller tests. For anything else use {@code Request.builder()} directly:
+ * all its fields have defaults.
+ */
 public final class TestRequest {
 
     private TestRequest() {
@@ -15,49 +18,31 @@ public final class TestRequest {
     }
 
     /**
-     * Create a basic Request with reasonable defaults for tests.
-     * Call .toBuilder() on the result to tweak as needed.
+     * A GET request to "/" with English locale. Call .toBuilder() on the result to tweak it.
      */
     public static Request basic() {
-        return Request.builder()
-                .requestPath("/")
-                .inputStreamGetter(() -> new ByteArrayInputStream(new byte[0]))
-                .fileItemsGetter(fieldName -> List.of())
-                .ninjaCookies(List.of())
-                .headers(new org.r10r.ninjax.core.Request.Headers())
-                .parameters(new org.r10r.ninjax.core.Request.Parameters())
-                .ninjaSession(Optional.empty())
-                .locale(Locale.ENGLISH)
-                .pathParameters(Map.of())
-                .build();
+        return builderFromBasic().build();
     }
 
     /**
-     * Create a Request with a JSON body string.
+     * A POST request with a JSON body and the matching Content-Type header.
      */
     public static Request withJsonBody(String path, String json) {
-        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
-        return Request.builder()
-                .requestPath(path)
-                .inputStreamGetter(() -> new ByteArrayInputStream(bytes))
-                .fileItemsGetter(fieldName -> List.of())
-                .ninjaCookies(List.of())
-                .headers(new org.r10r.ninjax.core.Request.Headers(Map.of(
-                        "Content-Type", List.of("application/json"),
-                        "Content-Length", List.of(String.valueOf(bytes.length))
-                )))
-                .parameters(new org.r10r.ninjax.core.Request.Parameters())
-                .ninjaSession(Optional.empty())
-                .locale(Locale.ENGLISH)
-                .pathParameters(Map.of())
-                .build();
+        return builderFromJson(path, json).build();
     }
 
     public static Request.Builder builderFromBasic() {
-        return basic().toBuilder();
+        return Request.builder().locale(Locale.ENGLISH);
     }
 
     public static Request.Builder builderFromJson(String path, String json) {
-        return withJsonBody(path, json).toBuilder();
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        return builderFromBasic()
+                .httpMethod("POST")
+                .requestPath(path)
+                .inputStreamGetter(() -> new ByteArrayInputStream(bytes))
+                .headers(new Request.Headers(Map.of(
+                        "Content-Type", List.of("application/json"),
+                        "Content-Length", List.of(String.valueOf(bytes.length)))));
     }
 }

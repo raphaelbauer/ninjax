@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -36,6 +37,49 @@ public class NinjaProperties {
 
     public Optional<String> get(String propertyName) {
         return Optional.ofNullable(properties.get(propertyName));
+    }
+
+    /**
+     * @return the property as int, e.g. {@code getInt("ninja.port").orElse(8080)}
+     * @throws IllegalStateException if the property is set but is no int. A typo fails at startup
+     *                               instead of silently using a default.
+     */
+    public Optional<Integer> getInt(String propertyName) {
+        return get(propertyName).map(value -> parse(propertyName, value, "an integer", Integer::valueOf));
+    }
+
+    /**
+     * @return the property as long
+     * @throws IllegalStateException if the property is set but is no long
+     */
+    public Optional<Long> getLong(String propertyName) {
+        return get(propertyName).map(value -> parse(propertyName, value, "an integer", Long::valueOf));
+    }
+
+    /**
+     * @return the property as boolean. Only "true" and "false" are allowed (case-insensitive).
+     * @throws IllegalStateException for any other value. Boolean.parseBoolean would turn a typo like "ture"
+     *                               into false, which silently disables e.g. secure cookies.
+     */
+    public Optional<Boolean> getBoolean(String propertyName) {
+        return get(propertyName).map(value -> parse(propertyName, value, "true or false", v -> {
+            if (v.equalsIgnoreCase("true")) {
+                return true;
+            }
+            if (v.equalsIgnoreCase("false")) {
+                return false;
+            }
+            throw new IllegalArgumentException(v);
+        }));
+    }
+
+    private static <T> T parse(String propertyName, String value, String expected, Function<String, T> parser) {
+        try {
+            return parser.apply(value.trim());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Property '" + propertyName + "' must be " + expected
+                    + ", but is '" + value + "'. Check conf/application.conf and your -D options.", e);
+        }
     }
 
     public Map<String, String> getAllProperties() {

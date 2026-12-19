@@ -12,19 +12,16 @@ import testhelper.RequestTestHelper;
 class AssetsControllerTest {
 
     private AssetsController controller;
-    private Router router;
 
     @BeforeEach
     void setUp() {
         controller = new AssetsController();
-        router = new Router();
     }
 
     @Test
     void serveStatic_existingFileViaPathParam_returns200_andStreamsContent_andSetsMimeType() throws Exception {
         // Route has a path parameter {fileName} which Request will derive.
         Request req = RequestTestHelper.createTestRequest(
-                router,
                 "/assets/{fileName}",
                 "GET",
                 "/assets/hello.txt"
@@ -45,8 +42,7 @@ class AssetsControllerTest {
     @Test
     void serveStatic_existingFileInSubdirectory_returns200_andStreamsContent() throws Exception {
         Request req = RequestTestHelper.createTestRequest(
-                router,
-                "/assets/{fileName}",
+                "/assets/{fileName: .*}", // matches sub directories, too
                 "GET",
                 "/assets/sub/inner.txt"
         );
@@ -65,7 +61,6 @@ class AssetsControllerTest {
     @Test
     void serveStatic_missingFile_returns404_andNoRenderer() {
         Request req = RequestTestHelper.createTestRequest(
-                router,
                 "/assets/{fileName}",
                 "GET",
                 "/assets/does-not-exist.txt"
@@ -81,8 +76,7 @@ class AssetsControllerTest {
     void serveStatic_directoryTraversalAttempt_returns404() {
         // controller should reject `../` in the resolved path
         Request req = RequestTestHelper.createTestRequest(
-                router,
-                "/assets/{fileName}",
+                "/assets/{fileName: .*}", // matches sub directories, too
                 "GET",
                 "/assets/../secret.txt"
         );
@@ -97,7 +91,6 @@ class AssetsControllerTest {
     void serveStatic_fallsBackToRequestPath_whenNoPathParam() throws Exception {
         // Use a route without path params so getPathParameter("fileName") is empty
         Request req = RequestTestHelper.createTestRequest(
-                router,
                 "/favicon.ico",
                 "GET",
                 "/favicon.ico" // AssetsController will use requestPath as fallback

@@ -122,10 +122,10 @@ class NinjaHtmlTemplateTest {
     }
 
     @Test
-    void writeOut_wrapsIOExceptionInIllegalStateException() {
+    void writeOut_passesIOExceptionOn() {
+        // given a client that went away
         NinjaHtmlTemplate t = new NinjaHtmlTemplate();
         t.append("data");
-
         OutputStream throwingStream = new OutputStream() {
             @Override
             public void write(int b) throws IOException {
@@ -133,14 +133,10 @@ class NinjaHtmlTemplateTest {
             }
         };
 
-        IllegalStateException ex = assertThrows(
-                IllegalStateException.class,
-                () -> t.writeOut(throwingStream)
-        );
+        // when
+        IOException ex = assertThrows(IOException.class, () -> t.writeOut(throwingStream));
 
-        assertThat(ex).hasMessageThat()
-                .contains("Could not find charset for UTF-8. That's totally strange. Stopping.");
-        assertThat(ex.getCause()).isInstanceOf(IOException.class);
-        assertThat(ex.getCause()).hasMessageThat().contains("boom");
+        // then the server sees the real cause and aborts the response
+        assertThat(ex).hasMessageThat().isEqualTo("boom");
     }
 }

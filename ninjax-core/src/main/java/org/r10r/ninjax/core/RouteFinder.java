@@ -1,12 +1,12 @@
 package org.r10r.ninjax.core;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
 
 public class RouteFinder {
 
-    public final Router router;
+    private final List<Router.Route> routes;
 
     /**
      * The route that matched a request, together with the path parameters extracted by that same match.
@@ -14,8 +14,11 @@ public class RouteFinder {
     public record RouteMatch(Router.Route route, Map<String, String> pathParameters) {
     }
 
+    /**
+     * Takes a snapshot of the router's routes. Routes registered later are not seen.
+     */
     public RouteFinder(Router router) {
-        this.router = router;
+        this.routes = router.getRoutes();
     }
 
     /**
@@ -36,16 +39,14 @@ public class RouteFinder {
     }
 
     private Optional<RouteMatch> findRoute(String httpMethod, String path) {
-        for (var route : router.getRoutes()) {
+        for (Router.Route route : routes) {
             if (route.httpMethod().equalsIgnoreCase(httpMethod)) {
-                Matcher matcher = route.pathRegex().matcher(path);
-                if (matcher.matches()) {
-                    var pathParameters = PathParameterExtractor.extractPathParameters(matcher, route.parameterNames);
-                    return Optional.of(new RouteMatch(route, pathParameters));
+                Optional<Map<String, String>> pathParameters = route.match(path);
+                if (pathParameters.isPresent()) {
+                    return Optional.of(new RouteMatch(route, pathParameters.get()));
                 }
             }
         }
-
         return Optional.empty();
     }
 

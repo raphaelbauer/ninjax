@@ -63,7 +63,7 @@ class TodoControllerTest {
     }
 
     @Test
-    void showTasks_whenServiceFails_doesNotLeakExceptionMessage() {
+    void showTasks_whenServiceFails_doesNotLeakExceptionMessage() throws Exception {
         // given a database without tables: the SQL error message names tables and columns
         controller = new TodoController(new TaskService(TestDatabase.taskRepositoryWithoutTables()), new Json());
         Request request = TestRequest.basic();

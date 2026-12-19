@@ -11,7 +11,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Result;
@@ -26,26 +25,10 @@ class NinjaJettyUploadLimitTest {
     private static int port;
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
-    /**
-     * Test double for NinjaProperties that serves a fixed map instead of conf/application.conf.
-     */
-    private static class FixedNinjaProperties extends NinjaProperties {
-        private final Map<String, String> values;
-
-        FixedNinjaProperties(Map<String, String> values) {
-            this.values = values;
-        }
-
-        @Override
-        public Optional<String> get(String propertyName) {
-            return Optional.ofNullable(values.get(propertyName));
-        }
-    }
-
     @BeforeAll
     static void startJetty() throws Exception {
         port = findFreePort();
-        var properties = new FixedNinjaProperties(Map.of(
+        var properties = new NinjaProperties(Map.of(
                 "ninja.port", String.valueOf(port),
                 "ninja.http.maxUploadBytes", String.valueOf(MAX_UPLOAD_BYTES),
                 "application.secret", "RHwx0fWz73AlJx1fulfkrYKL5Yo7t8F1H8xUajByE28="));
