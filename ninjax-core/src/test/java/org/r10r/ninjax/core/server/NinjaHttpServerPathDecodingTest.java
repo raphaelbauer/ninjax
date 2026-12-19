@@ -10,6 +10,7 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.r10r.ninjax.core.AssetsController;
 import org.r10r.ninjax.core.Result;
 import org.r10r.ninjax.core.Router;
 import org.r10r.ninjax.core.properties.NinjaProperties;
@@ -31,6 +32,7 @@ class NinjaHttpServerPathDecodingTest {
         var router = new Router();
         router.GET("/p/{v}").with(request -> Result.ok(
                 request.getPathParameter("v").orElse("<invalid>") + "|" + request.getRequestPath()));
+        router.GET("/assets/{fileName: .*}").with(new AssetsController()::serveStatic);
         server = new NinjaHttpServer(router, properties);
     }
 
@@ -76,6 +78,26 @@ class NinjaHttpServerPathDecodingTest {
         // then
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).isEqualTo("100%|/p/100%25");
+    }
+
+    @Test
+    void asset_isServed() throws Exception {
+        // when
+        HttpResponse<String> response = get("/assets/hello.txt");
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).isEqualTo("hello world");
+    }
+
+    @Test
+    void assetPath_withEncodedBackslashes_cannotReadFilesOutsideTheAssetsFolder() throws Exception {
+        // when: "..\conf\application.conf", which used to return conf/application.conf with application.secret
+        HttpResponse<String> response = get("/assets/..%5Cconf%5Capplication.conf");
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(404);
+        assertThat(response.body()).doesNotContain("one=test");
     }
 
     private HttpResponse<String> get(String rawPath) throws Exception {

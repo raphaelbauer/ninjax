@@ -88,6 +88,112 @@ class AssetsControllerTest {
     }
 
     @Test
+    void serveStatic_backslashTraversal_doesNotLeaveTheAssetsFolder() {
+        // given: a file outside of assets/ that must never be served. On a directory classpath (like the test
+        // classpath) the classloader resolves "assets/../conf/application.conf" to it.
+        assertThat(getClass().getResource("/conf/application.conf")).isNotNull();
+        Request req = RequestTestHelper.createTestRequest(
+                "/assets/{fileName: .*}",
+                "GET",
+                "/assets/..%5Cconf%5Capplication.conf" // "..\conf\application.conf"
+        );
+
+        // when
+        Result r = controller.serveStatic(req);
+
+        // then
+        assertThat(r.status()).isEqualTo(Result.SC_404_NOT_FOUND);
+        assertThat(r.outputStreamRenderer()).isEmpty();
+    }
+
+    @Test
+    void serveStatic_backslashInsideTheAssetsFolder_returns404() {
+        // given
+        Request req = RequestTestHelper.createTestRequest(
+                "/assets/{fileName: .*}",
+                "GET",
+                "/assets/sub%5Cinner.txt"
+        );
+
+        // when
+        Result r = controller.serveStatic(req);
+
+        // then
+        assertThat(r.status()).isEqualTo(Result.SC_404_NOT_FOUND);
+    }
+
+    @Test
+    void serveStatic_percentEncodedDotDot_returns404() {
+        // given
+        Request req = RequestTestHelper.createTestRequest(
+                "/assets/{fileName: .*}",
+                "GET",
+                "/assets/%2e%2e/conf/application.conf"
+        );
+
+        // when
+        Result r = controller.serveStatic(req);
+
+        // then
+        assertThat(r.status()).isEqualTo(Result.SC_404_NOT_FOUND);
+    }
+
+    @Test
+    void serveStatic_nulCharacter_returns404_insteadOfThrowing() {
+        // given
+        Request req = RequestTestHelper.createTestRequest(
+                "/assets/{fileName: .*}",
+                "GET",
+                "/assets/hello.txt%00.png"
+        );
+
+        // when
+        Result r = controller.serveStatic(req);
+
+        // then
+        assertThat(r.status()).isEqualTo(Result.SC_404_NOT_FOUND);
+    }
+
+    @Test
+    void serveStatic_dotAndEmptySegments_areIgnored() throws Exception {
+        // given
+        Request req = RequestTestHelper.createTestRequest(
+                "/assets/{fileName: .*}",
+                "GET",
+                "/assets/./sub//inner.txt"
+        );
+
+        // when
+        Result r = controller.serveStatic(req);
+
+        // then
+        assertThat(r.status()).isEqualTo(Result.SC_200_OK);
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        r.outputStreamRenderer().get().streamTo(baos);
+        assertThat(baos.toString(StandardCharsets.UTF_8)).isEqualTo("inner");
+    }
+
+    @Test
+    void toResourceName_keepsPathsInsideTheAssetsFolder() {
+        assertThat(AssetsController.toResourceName("css/app.css")).hasValue("/assets/css/app.css");
+        assertThat(AssetsController.toResourceName("/assets/css/app.css")).hasValue("/assets/css/app.css");
+        assertThat(AssetsController.toResourceName("/favicon.ico")).hasValue("/assets/favicon.ico");
+        assertThat(AssetsController.toResourceName("a/./b//c.txt")).hasValue("/assets/a/b/c.txt");
+        assertThat(AssetsController.toResourceName("...")).hasValue("/assets/..."); // a valid file name
+    }
+
+    @Test
+    void toResourceName_rejectsEverythingThatCouldLeaveTheAssetsFolder() {
+        assertThat(AssetsController.toResourceName("")).isEmpty();
+        assertThat(AssetsController.toResourceName("/")).isEmpty();
+        assertThat(AssetsController.toResourceName("../secret.txt")).isEmpty();
+        assertThat(AssetsController.toResourceName("css/../../secret.txt")).isEmpty();
+        assertThat(AssetsController.toResourceName("..\\conf\\application.conf")).isEmpty();
+        assertThat(AssetsController.toResourceName("css\\app.css")).isEmpty();
+        assertThat(AssetsController.toResourceName("app.css\0.png")).isEmpty();
+    }
+
+    @Test
     void serveStatic_fallsBackToRequestPath_whenNoPathParam() throws Exception {
         // Use a route without path params so getPathParameter("fileName") is empty
         Request req = RequestTestHelper.createTestRequest(

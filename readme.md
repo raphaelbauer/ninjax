@@ -546,10 +546,16 @@ var message = ninjaMessages.getMessage("login.welcome", locale, "User");
 
 ### Static assets
 
-Static assets are served from `src/main/assets/**` using NinjaX's AssetsController.
-The AssetController can be used like any other controller. 
+The `AssetsController` serves the files in the `assets` folder of the classpath, e.g. `src/main/resources/assets/**`
+(or `src/main/java/assets/**` if your pom copies resources from `src/main/java`, like the demo does).
+It can be used like any other controller.
 
-An example usage would can be seen below.
+Only files inside that folder are served. Paths with `..`, backslashes or NUL characters are answered with `404`.
+Versions up to 0.7.0 could be tricked into serving any file of the classpath (e.g. `conf/application.conf` with
+`application.secret`) with an encoded backslash (`/assets/..%5Cconf%5Capplication.conf`) on the JDK server. Upgrade,
+and generate a new `application.secret` if your application was reachable with such a version.
+
+An example usage can be seen below.
 
 ```java
 public class Application {
