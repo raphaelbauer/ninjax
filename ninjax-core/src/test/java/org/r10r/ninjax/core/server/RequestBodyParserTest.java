@@ -36,7 +36,7 @@ class RequestBodyParserTest {
 
         List<Path> toDelete = new ArrayList<>();
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, toDelete, 10_000, 10_000);
+                = RequestBodyParser.parse(ex, toDelete, 10_000, 10_000, 1000);
 
         assertFalse(parsed.bodyAlreadyConsumed());
         assertEquals(List.of("1", "2"), parsed.parameters().get("x"));
@@ -57,7 +57,7 @@ class RequestBodyParserTest {
 
         List<Path> toDelete = new ArrayList<>();
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, toDelete, 10_000, 10_000);
+                = RequestBodyParser.parse(ex, toDelete, 10_000, 10_000, 1000);
 
         assertTrue(parsed.bodyAlreadyConsumed());
         // query first then body appended
@@ -88,9 +88,9 @@ class RequestBodyParserTest {
                 .bodyBytes(multipart)
                 .build();
 
-        List<Path> toDelete = new ArrayList<>();
+        // multipartTempFiles is cleaned up after each test
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, toDelete, 100_000, 100_000);
+                = RequestBodyParser.parse(ex, multipartTempFiles, 100_000, 100_000, 1000);
 
         assertTrue(parsed.bodyAlreadyConsumed());
         assertEquals("hello", parsed.parameters().get("title").get(0)); // CRLF stripped
@@ -107,7 +107,7 @@ class RequestBodyParserTest {
         assertEquals("FILEDATA", fileContent);
 
         // temp file path is returned to caller for deletion (server does this in finally)
-        assertEquals(List.of(mf.tempFile()), toDelete);
+        assertEquals(List.of(mf.tempFile()), multipartTempFiles);
     }
 
     @Test
@@ -129,7 +129,7 @@ class RequestBodyParserTest {
 
         // when
         assertThrows(PayloadTooLargeException.class,
-                () -> RequestBodyParser.parse(ex, toDelete, 100_000, 100));
+                () -> RequestBodyParser.parse(ex, toDelete, 100_000, 100, 1000));
 
         // then
         assertTrue(toDelete.isEmpty());
@@ -153,7 +153,7 @@ class RequestBodyParserTest {
         List<Path> toDelete = new ArrayList<>();
 
         // when
-        RequestBodyParser.ParsedBody parsed = RequestBodyParser.parse(ex, toDelete, 100_000, 100);
+        RequestBodyParser.ParsedBody parsed = RequestBodyParser.parse(ex, toDelete, 100_000, 100, 1000);
 
         // then
         assertEquals("x".repeat(100), parsed.parameters().get("title").get(0));
@@ -173,7 +173,7 @@ class RequestBodyParserTest {
         List<Path> toDelete = new ArrayList<>();
 
         assertThrows(PayloadTooLargeException.class, ()
-                -> RequestBodyParser.parse(ex, toDelete, 10, 10_000));
+                -> RequestBodyParser.parse(ex, toDelete, 10, 10_000, 1000));
     }
 
     @Test
@@ -198,7 +198,74 @@ class RequestBodyParserTest {
 
         // when / then the raw body trips the limit while streaming
         assertThrows(PayloadTooLargeException.class, ()
-                -> RequestBodyParser.parse(ex, toDelete, 10, 10_000));
+                -> RequestBodyParser.parse(ex, toDelete, 10, 10_000, 1000));
+    }
+
+    // ---------------- maxFormFields ----------------
+    @Test
+    void parse_urlEncodedBodyWithMoreFieldsThanAllowed_throwsPayloadTooLarge() {
+        // given 11 pairs with the same name, like "a=1&a=1&..."
+        FakeHttpExchange ex = FakeHttpExchange.builder()
+                .method("POST")
+                .uri("http://localhost/form")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .bodyBytes(bytes("a=1&".repeat(11)))
+                .build();
+
+        // when / then
+        assertThrows(PayloadTooLargeException.class,
+                () -> RequestBodyParser.parse(ex, new ArrayList<>(), 10_000, 10_000, 10));
+    }
+
+    @Test
+    void parse_urlEncodedBodyWithExactlyMaxFields_isParsed() throws Exception {
+        // given
+        FakeHttpExchange ex = FakeHttpExchange.builder()
+                .method("POST")
+                .uri("http://localhost/form")
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .bodyBytes(bytes("a=1&".repeat(10)))
+                .build();
+
+        // when
+        RequestBodyParser.ParsedBody parsed = RequestBodyParser.parse(ex, new ArrayList<>(), 10_000, 10_000, 10);
+
+        // then
+        assertEquals(10, parsed.parameters().get("a").size());
+    }
+
+    @Test
+    void parse_queryStringWithMoreFieldsThanAllowed_throwsPayloadTooLarge() {
+        // given
+        FakeHttpExchange ex = FakeHttpExchange.builder()
+                .method("GET")
+                .uri("http://localhost/search?" + "q=1&".repeat(11))
+                .build();
+
+        // when / then
+        assertThrows(PayloadTooLargeException.class,
+                () -> RequestBodyParser.parse(ex, new ArrayList<>(), 10_000, 10_000, 10));
+    }
+
+    @Test
+    void parse_multipartWithMorePartsThanAllowed_throwsPayloadTooLarge_beforeCreatingMoreTempFiles() {
+        // given 11 empty file parts, each of them would become a temp file
+        String boundary = "xyz";
+        String part = "--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"f\"; filename=\"a.txt\"\r\n\r\n\r\n";
+        FakeHttpExchange ex = FakeHttpExchange.builder()
+                .method("POST")
+                .uri("http://localhost/upload")
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .bodyBytes(bytes(part.repeat(11) + "--" + boundary + "--\r\n"))
+                .build();
+
+        // when
+        assertThrows(PayloadTooLargeException.class,
+                () -> RequestBodyParser.parse(ex, multipartTempFiles, 10_000, 10_000, 10));
+
+        // then only the allowed parts got a temp file
+        assertEquals(10, multipartTempFiles.size());
     }
 
     // ---------------- multipart boundary scanning ----------------
@@ -355,7 +422,7 @@ class RequestBodyParserTest {
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .body(body)
                 .build();
-        return RequestBodyParser.parse(ex, multipartTempFiles, 20_000_000, 100_000);
+        return RequestBodyParser.parse(ex, multipartTempFiles, 20_000_000, 100_000, 1000);
     }
 
     private static byte[] singleFileMultipart(String boundary, byte[] content) {
@@ -388,7 +455,7 @@ class RequestBodyParserTest {
 
         List<Path> toDelete = new ArrayList<>();
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, toDelete, 10, 10);
+                = RequestBodyParser.parse(ex, toDelete, 10, 10, 1000);
 
         // JSON bodies are not consumed during parsing, so the controller reads them via the getter
         assertFalse(parsed.bodyAlreadyConsumed());
@@ -414,7 +481,7 @@ class RequestBodyParserTest {
 
         List<Path> toDelete = new ArrayList<>();
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, toDelete, 10, 10);
+                = RequestBodyParser.parse(ex, toDelete, 10, 10, 1000);
 
         // when the controller reads the body
         var getter = RequestBodyParser.inputStreamGetter(ex, parsed, 10);
@@ -436,7 +503,7 @@ class RequestBodyParserTest {
                 .build();
 
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, new ArrayList<>(), 10, 10);
+                = RequestBodyParser.parse(ex, new ArrayList<>(), 10, 10, 1000);
         var getter = RequestBodyParser.inputStreamGetter(ex, parsed, 10);
 
         // when the body is read in two steps via separate get() calls (e.g. a filter, then the controller)
@@ -460,7 +527,7 @@ class RequestBodyParserTest {
                 .build();
 
         RequestBodyParser.ParsedBody parsed
-                = RequestBodyParser.parse(ex, new ArrayList<>(), 10, 10);
+                = RequestBodyParser.parse(ex, new ArrayList<>(), 10, 10, 1000);
 
         // when the controller asks for the body
         byte[] read = RequestBodyParser.inputStreamGetter(ex, parsed, 10).get().readAllBytes();

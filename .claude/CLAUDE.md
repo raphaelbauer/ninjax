@@ -92,8 +92,10 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - **HEAD**: the JDK `HttpServer` logs a warning and throws on body writes if a HEAD response is sent with a content
   length >= 0, so use `sendResponseHeaders(status, -1)`. Jetty silently drops HEAD body bytes itself.
   Both servers skip the `OutputStreamRenderer` for HEAD.
-- Form bodies are parsed for POST/PUT/PATCH on the JDK server (Jetty: POST/PUT). DELETE bodies are not parsed into
-  parameters, but stay readable via the request input stream.
+- Query strings and urlencoded bodies are parsed by `FormParser` (ninjax-core) on both servers, for POST/PUT/PATCH.
+  Never use Jetty's `getParameterMap()` for urlencoded bodies: it gets quadratically slower with repeated keys
+  (400 KB of `a=1&` took 4.6 s). Jetty still parses multipart itself, its parts are capped by `setMaxFormKeys`.
+  DELETE bodies are not parsed into parameters, but stay readable via the request input stream.
 - **JDK HttpServer** (`com.sun.net.httpserver`) reads its `sun.net.httpserver.*` settings in a static initializer,
   i.e. once per JVM when the first server is created. Setting them later has no effect (also in tests that share a JVM).
   The JDK default for `maxReqTime`/`maxRspTime` is "no limit". Tests that depend on these settings run in a child JVM

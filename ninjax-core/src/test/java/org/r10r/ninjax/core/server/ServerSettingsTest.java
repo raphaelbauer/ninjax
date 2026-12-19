@@ -14,7 +14,7 @@ class ServerSettingsTest {
         ServerSettings settings = ServerSettings.from(new NinjaProperties(Map.of()));
 
         // then
-        assertThat(settings).isEqualTo(new ServerSettings(8080, 10485760, 10485760, 1000, 60, 300));
+        assertThat(settings).isEqualTo(new ServerSettings(8080, 10485760, 10485760, 1000, 1000, 60, 300));
     }
 
     @Test
@@ -24,6 +24,7 @@ class ServerSettingsTest {
                 "ninja.port", "9000",
                 "ninja.http.maxUploadBytes", "100",
                 "ninja.http.maxInMemoryBytes", "50",
+                "ninja.http.maxFormFields", "20",
                 "ninja.http.maxConcurrentRequests", "7",
                 "ninja.http.maxRequestTimeSeconds", "0",
                 "ninja.http.maxResponseTimeSeconds", "30"));
@@ -32,7 +33,7 @@ class ServerSettingsTest {
         ServerSettings settings = ServerSettings.from(ninjaProperties);
 
         // then
-        assertThat(settings).isEqualTo(new ServerSettings(9000, 100, 50, 7, 0, 30));
+        assertThat(settings).isEqualTo(new ServerSettings(9000, 100, 50, 20, 7, 0, 30));
     }
 
     @Test

@@ -29,6 +29,8 @@ import org.r10r.ninjax.core.PayloadTooLargeException;
  * <li>File parts always go to temp files. The caller deletes them after the request.</li>
  * <li>Text fields are kept in memory (they become String parameters anyway), up to maxInMemoryBytes each.</li>
  * <li>Exactly one trailing CRLF (or LF) is stripped from a text field value.</li>
+ * <li>At most maxParts parts (text fields and files together). Without that limit a 10 MiB body of empty file
+ * parts would create about 150,000 temp files.</li>
  * </ul>
  */
 final class MultipartParser {
@@ -68,9 +70,12 @@ final class MultipartParser {
     /**
      * Parses the body. Every temp file created is added to tempFilesToDelete right away, also when parsing fails
      * halfway through.
+     *
+     * @throws PayloadTooLargeException if a text field is larger than maxInMemoryBytes or the body has more than
+     *         maxParts parts
      */
-    static Parts parse(InputStream body, String boundary, List<Path> tempFilesToDelete, long maxInMemoryBytes)
-            throws IOException {
+    static Parts parse(InputStream body, String boundary, List<Path> tempFilesToDelete, long maxInMemoryBytes,
+            int maxParts) throws IOException {
 
         if (boundary.length() > MAX_BOUNDARY_LENGTH) {
             throw new IOException("multipart boundary longer than " + MAX_BOUNDARY_LENGTH + " characters");
@@ -86,7 +91,13 @@ final class MultipartParser {
         }
 
         boolean done = false;
+        int partCount = 0;
         while (!done) {
+            partCount++;
+            if (partCount > maxParts) {
+                throw new PayloadTooLargeException(
+                        "More than " + maxParts + " multipart parts (ninja.http.maxFormFields)");
+            }
             Map<String, String> headers = readPartHeaders(in);
             Optional<ContentDisposition> contentDisposition = ContentDisposition.parse(headers.get("Content-Disposition"));
             Optional<String> contentType = Optional.ofNullable(headers.get("Content-Type"));
@@ -109,7 +120,7 @@ final class MultipartParser {
             } else {
                 LimitedByteArrayOutputStream value = new LimitedByteArrayOutputStream(maxInMemoryBytes);
                 done = copyPartBody(in, delimiter, value);
-                Charset charset = RequestBodyParser.charsetOf(contentType.orElse("")).orElse(StandardCharsets.UTF_8);
+                Charset charset = FormParser.charsetOf(contentType.orElse("")).orElse(StandardCharsets.UTF_8);
                 parts.fields().computeIfAbsent(contentDisposition.get().name(), key -> new ArrayList<>())
                         .add(new String(stripSingleTrailingNewline(value.toByteArray()), charset));
             }
