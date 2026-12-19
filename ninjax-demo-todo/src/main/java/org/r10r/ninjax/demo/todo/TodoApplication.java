@@ -5,6 +5,7 @@ import org.r10r.ninjax.demo.todo.tasks.TodoController;
 import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
 import org.r10r.ninjax.demo.todo.tasks.views.TodoTemplateService;
 import java.util.Optional;
+import org.r10r.ninjax.core.CrossOriginProtectionFilter;
 import org.r10r.ninjax.core.NinjaJavaLogging;
 import org.r10r.ninjax.core.Router;
 import org.r10r.ninjax.core.properties.NinjaProperties;
@@ -42,6 +43,8 @@ public class TodoApplication {
         var todoController = new TodoController(taskService, todoTemplateService, json);
 
         var router = new Router();
+        // Blocks form posts that other websites make a visitor's browser send (CSRF)
+        router.filter(new CrossOriginProtectionFilter());
         router.GET("/").with(todoController::showTasks);
         router.POST("/tasks").with(todoController::addTask);
         router.POST("/tasks/delete").with(todoController::deleteTask);

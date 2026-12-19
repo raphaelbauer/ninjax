@@ -76,6 +76,10 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `Request.getRemoteAddress()` comes from `ServerRequest.remoteAddress()`. Jetty's `getRemoteAddr()` puts IPv6
   addresses in brackets, the JDK's `getHostAddress()` does not, so `JettyServerRequest` removes them. The builder
   default is `127.0.0.1`. `X-Forwarded-For` is deliberately not used (any client can send it).
+- `CrossOriginProtectionFilter` follows Go's `http.CrossOriginProtection`: `Sec-Fetch-Site` decides if present,
+  else `Origin` host vs. `Host` header; neither header passes (not a browser). `java.net.http.HttpClient` may set
+  `Origin` and `Sec-Fetch-Site` (only `Host`, `Connection`, ... are restricted), so integration tests can fake a
+  browser with it; `HttpTestClient` sends neither header, so its posts pass the filter.
 - `Request.Parameters` and `Request.Headers` hold `Map<String, List<String>>` (immutable, deep copied). Jetty's
   `String[]` parameter map is converted in `NinjaJettyHelper.toParameters`.
 - `NinjaProperties` has typed getters (`getInt`, `getLong`, `getBoolean`) that fail with the key name on invalid
