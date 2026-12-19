@@ -67,6 +67,9 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `Request` is a final class with a hand-written builder, not a record: its public API uses `getX()` getters
   (`getLocale()`, `getFile()`, ...), which a record would turn into `x()` accessors. Null checks live in the constructor only.
 - Uploaded files come from a single `FileItemsGetter`; `getFile(name)` is simply the first element of `getFiles(name)`.
+- `AssetsController` builds classpath resource names as strings and rejects `..`, `\` and NUL segments. Don't go
+  back to `java.nio.file.Path`: on Unix `\` is no separator for `Path`, but the classloader of a directory classpath
+  resolves `assets/..\conf` (after `\` -> `/`) to `conf/`, which leaked `application.secret` up to 0.7.0.
 - `Request.Parameters` and `Request.Headers` hold `Map<String, List<String>>` (immutable, deep copied). Jetty's
   `String[]` parameter map is converted in `NinjaJettyHelper.toParameters`.
 - `NinjaProperties` has typed getters (`getInt`, `getLong`, `getBoolean`) that fail with the key name on invalid
