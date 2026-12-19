@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.r10r.ninjax.core.DefaultResponseHeaders;
@@ -27,7 +28,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
  * servers (NinjaHttpServer and NinjaJetty) use it, so they behave the same:
  *
  * <ol>
- * <li>find the route (404 if there is none)</li>
+ * <li>find the route (405 if the path has routes for other methods only, 404 if it has none)</li>
  * <li>build the Request: parameters, files, session, locale</li>
  * <li>run the route's filters and controller</li>
  * <li>turn the Result into a ServerResponse: default headers, session cookie, no body for HEAD</li>
@@ -40,6 +41,7 @@ public final class NinjaRequestHandler {
     private static final Logger logger = Logger.getLogger(NinjaRequestHandler.class.getName());
 
     static final String NOT_FOUND_TEXT = "Opsi. Not found";
+    static final String METHOD_NOT_ALLOWED_TEXT = "Method not allowed";
     static final String PAYLOAD_TOO_LARGE_TEXT = "Payload too large";
     static final String INTERNAL_SERVER_ERROR_TEXT
             = "Wow. Something really bad happened. Ask the owner of this server if error persists...";
@@ -63,7 +65,7 @@ public final class NinjaRequestHandler {
         String httpMethod = serverRequest.httpMethod();
         Optional<RouteFinder.RouteMatch> routeMatch = routeFinder.getRouteFor(httpMethod, serverRequest.rawPath());
         if (routeMatch.isEmpty()) {
-            return textResponse(Result.SC_404_NOT_FOUND, NOT_FOUND_TEXT, httpMethod);
+            return notFoundOrMethodNotAllowed(serverRequest.rawPath(), httpMethod);
         }
 
         Router.Route route = routeMatch.get().route();
@@ -71,6 +73,23 @@ public final class NinjaRequestHandler {
         Result result = new FilterChain(route.filters(), 0, route.controllerMethod()).doFilter(request);
 
         return toServerResponse(result, httpMethod, sessionCookieFor(result.ninjaSessionState()));
+    }
+
+    /**
+     * 405 with an "Allow" header if the path has routes for other HTTP methods (RFC 9110), e.g. a GET to a form
+     * that only has a POST route. 404 otherwise.
+     */
+    private ServerResponse notFoundOrMethodNotAllowed(String rawPath, String httpMethod) {
+        Set<String> allowedMethods = routeFinder.allowedMethods(rawPath);
+        if (allowedMethods.isEmpty()) {
+            return textResponse(Result.SC_404_NOT_FOUND, NOT_FOUND_TEXT, httpMethod);
+        }
+        Result result = Result.builder()
+                .status(Result.SC_405_METHOD_NOT_ALLOWED)
+                .addHeader("Allow", String.join(", ", allowedMethods))
+                .text(METHOD_NOT_ALLOWED_TEXT)
+                .build();
+        return toServerResponse(result, httpMethod, Optional.empty());
     }
 
     private Request buildRequest(ServerRequest serverRequest, Map<String, String> pathParameters) throws IOException {
@@ -82,6 +101,7 @@ public final class NinjaRequestHandler {
                 .httpMethod(serverRequest.httpMethod())
                 .requestPath(serverRequest.rawPath())
                 .pathParameters(pathParameters)
+                .remoteAddress(serverRequest.remoteAddress())
                 .headers(headers)
                 .ninjaCookies(cookies)
                 .locale(localeOf(headers))

@@ -99,4 +99,21 @@ class RouteFinderTest {
         // then
         assertThat(route.isPresent()).isFalse();
     }
+
+    @Test
+    void allowedMethods_listsTheMethodsWithARouteForThePath_andHeadForGet() {
+        // given
+        Router router = new Router();
+        router.GET("/tasks/{id}").with(GET_CONTROLLER);
+        router.DELETE("/tasks/{id}").with(GET_CONTROLLER);
+        router.POST("/tasks").with(GET_CONTROLLER);
+
+        // when
+        RouteFinder routeFinder = new RouteFinder(router);
+
+        // then
+        assertThat(routeFinder.allowedMethods("/tasks/42")).containsExactly("DELETE", "GET", "HEAD").inOrder();
+        assertThat(routeFinder.allowedMethods("/tasks")).containsExactly("POST");
+        assertThat(routeFinder.allowedMethods("/unknown")).isEmpty();
+    }
 }

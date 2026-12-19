@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -28,6 +29,7 @@ public final class Request {
     private final Optional<NinjaSession> ninjaSession;
     private final Locale locale;
     private final Map<String, String> pathParameters;
+    private final String remoteAddress;
 
     /**
      * Gives access to the request body. The servers read it lazily, only if a controller asks for it.
@@ -58,7 +60,8 @@ public final class Request {
             Parameters parameters,
             Optional<NinjaSession> ninjaSession,
             Locale locale,
-            Map<String, String> pathParameters
+            Map<String, String> pathParameters,
+            String remoteAddress
     ) {
         this.httpMethod = Objects.requireNonNull(httpMethod, "httpMethod must not be null");
         this.requestPath = Objects.requireNonNull(requestPath, "requestPath must not be null");
@@ -70,6 +73,7 @@ public final class Request {
         this.ninjaSession = Objects.requireNonNull(ninjaSession, "ninjaSession must not be null");
         this.locale = Objects.requireNonNull(locale, "locale must not be null");
         this.pathParameters = Map.copyOf(Objects.requireNonNull(pathParameters, "pathParameters must not be null"));
+        this.remoteAddress = Objects.requireNonNull(remoteAddress, "remoteAddress must not be null");
     }
 
     // ---- getters (get... style) ----
@@ -130,6 +134,17 @@ public final class Request {
     }
 
     /**
+     * The IP address of the client, e.g. "203.0.113.7" or "2001:db8:0:0:0:0:0:1" (IPv6 without brackets).
+     *
+     * Behind a reverse proxy or load balancer this is the address of the proxy. The X-Forwarded-For header is not
+     * used, because every client can send it with any value. If your proxy sets it, read it yourself with
+     * {@code getHeaders().get("X-Forwarded-For")} and trust only the part your proxy added.
+     */
+    public String getRemoteAddress() {
+        return remoteAddress;
+    }
+
+    /**
      * Content of this path parameter, percent-decoded exactly once.
      *
      * For instance "my%20name" becomes "my name". A "+" stays a "+" (only query strings
@@ -172,8 +187,8 @@ public final class Request {
     // ---- Builder ----
 
     /**
-     * A builder with defaults for everything: a GET request to "/" without body, headers, parameters,
-     * cookies or session. Handy in tests: set only what matters.
+     * A builder with defaults for everything: a GET request to "/" from 127.0.0.1 without body, headers,
+     * parameters, cookies or session. Handy in tests: set only what matters.
      */
     public static Builder builder() {
         return new Builder();
@@ -189,7 +204,8 @@ public final class Request {
                 .headers(this.headers)
                 .parameters(this.parameters)
                 .locale(this.locale)
-                .pathParameters(this.pathParameters);
+                .pathParameters(this.pathParameters)
+                .remoteAddress(this.remoteAddress);
         builder.ninjaSession = this.ninjaSession;
         return builder;
     }
@@ -206,6 +222,7 @@ public final class Request {
         private Optional<NinjaSession> ninjaSession = Optional.empty();
         private Locale locale = Locale.getDefault();
         private Map<String, String> pathParameters = Map.of();
+        private String remoteAddress = "127.0.0.1";
 
         private Builder() {
         }
@@ -265,6 +282,11 @@ public final class Request {
             return this;
         }
 
+        public Builder remoteAddress(String remoteAddress) {
+            this.remoteAddress = remoteAddress;
+            return this;
+        }
+
         public Request build() {
             return new Request(
                     httpMethod,
@@ -276,7 +298,8 @@ public final class Request {
                     parameters,
                     ninjaSession,
                     locale,
-                    pathParameters
+                    pathParameters,
+                    remoteAddress
             );
         }
     }
@@ -306,6 +329,28 @@ public final class Request {
          */
         public Optional<String> get(String parameterName) {
             return getAll(parameterName).stream().findFirst();
+        }
+
+        /**
+         * @return the first value of this parameter as int, empty if it is missing or no whole number in int range
+         */
+        public Optional<Integer> getInt(String parameterName) {
+            return get(parameterName).flatMap(value -> parseNumber(value, Integer::valueOf));
+        }
+
+        /**
+         * @return the first value of this parameter as long, empty if it is missing or no whole number in long range
+         */
+        public Optional<Long> getLong(String parameterName) {
+            return get(parameterName).flatMap(value -> parseNumber(value, Long::valueOf));
+        }
+
+        private static <T> Optional<T> parseNumber(String value, Function<String, T> parser) {
+            try {
+                return Optional.of(parser.apply(value.strip()));
+            } catch (NumberFormatException notANumber) {
+                return Optional.empty();
+            }
         }
 
         public List<String> getAll(String parameterName) {

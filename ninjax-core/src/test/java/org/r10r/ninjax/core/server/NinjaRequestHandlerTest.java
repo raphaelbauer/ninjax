@@ -72,6 +72,42 @@ class NinjaRequestHandlerTest {
     }
 
     @Test
+    void handle_pathWithRoutesForOtherMethodsOnly_returns405WithAllowHeader_withoutReadingTheBody() throws Exception {
+        // given: a form that only accepts POST, requested with GET
+        router.POST("/tasks").with(request -> Result.ok());
+        router.PUT("/tasks").with(request -> Result.ok());
+        ServerRequest request = new FakeServerRequest("GET", "/tasks") {
+            @Override
+            public Body readBody() {
+                throw new AssertionError("body must not be read without a route");
+            }
+        };
+
+        // when
+        ServerResponse response = handler().handle(request);
+
+        // then
+        assertThat(response.status()).isEqualTo(Result.SC_405_METHOD_NOT_ALLOWED);
+        assertThat(response.headers()).containsEntry("Allow", List.of("POST, PUT"));
+        assertThat(response.headers()).containsEntry("X-Content-Type-Options", List.of("nosniff"));
+        assertThat(bodyOf(response)).isEqualTo("Method not allowed");
+    }
+
+    @Test
+    void handle_headRequestForAPathWithPostOnly_returns405WithoutBody() throws Exception {
+        // given
+        router.POST("/tasks").with(request -> Result.ok());
+
+        // when
+        ServerResponse response = handler().handle(new FakeServerRequest("HEAD", "/tasks"));
+
+        // then
+        assertThat(response.status()).isEqualTo(Result.SC_405_METHOD_NOT_ALLOWED);
+        assertThat(response.headers()).containsEntry("Allow", List.of("POST"));
+        assertThat(response.body()).isEmpty();
+    }
+
+    @Test
     void handle_passesTheRequestDataToTheController() throws Exception {
         // given
         AtomicReference<Request> seen = new AtomicReference<>();
@@ -96,6 +132,7 @@ class NinjaRequestHandlerTest {
         assertThat(controllerRequest.getNinjaCookies().get(0).value()).isEqualTo("dark");
         assertThat(controllerRequest.getParameters().get("name")).hasValue("Alice");
         assertThat(controllerRequest.getLocale()).isEqualTo(Locale.of("de", "AT"));
+        assertThat(controllerRequest.getRemoteAddress()).isEqualTo("192.0.2.10");
         assertThat(controllerRequest.getNinjaSession()).isEmpty();
     }
 
@@ -291,6 +328,7 @@ class NinjaRequestHandlerTest {
         Request.Headers headers = new Request.Headers();
         List<NinjaCookie> cookies = List.of();
         Map<String, List<String>> parameters = Map.of();
+        String remoteAddress = "192.0.2.10";
 
         FakeServerRequest(String httpMethod, String rawPath) {
             this.httpMethod = httpMethod;
@@ -315,6 +353,11 @@ class NinjaRequestHandlerTest {
         @Override
         public List<NinjaCookie> cookies() {
             return cookies;
+        }
+
+        @Override
+        public String remoteAddress() {
+            return remoteAddress;
         }
 
         @Override

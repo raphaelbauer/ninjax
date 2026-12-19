@@ -94,7 +94,8 @@ public class Router {
      * One route: HTTP method, path pattern, filters and controller method.
      *
      * The path may contain parameters: "{id}" matches everything between two slashes,
-     * "{id: [0-9]+}" uses your own regex.
+     * "{id: [0-9]+}" uses your own regex. Everything outside of "{...}" is matched literally,
+     * so "/tasks.json" matches "/tasks.json" only (not "/tasksXjson").
      */
     public static final class Route {
 
@@ -180,9 +181,10 @@ public class Router {
             return List.copyOf(names);
         }
 
-        private static String convertRawUriToRegex(String rawUri) {
+        static String convertRawUriToRegex(String rawUri) {
             Matcher matcher = PATTERN_FOR_VARIABLE_PARTS_OF_ROUTE.matcher(rawUri);
             StringBuilder regex = new StringBuilder();
+            int endOfLastParameter = 0;
 
             // Each path variable becomes a synthetically named capturing group ("p0", "p1", ...).
             // Looking values up by these synthetic names (rather than by group position) makes
@@ -191,18 +193,26 @@ public class Router {
             // names also avoid relying on the parameter name being a valid Java group identifier.
             int groupIndex = 0;
             while (matcher.find()) {
+                regex.append(quoteLiteral(rawUri.substring(endOfLastParameter, matcher.start())));
+
                 // Group 3 is the regex if provided by the user, null otherwise.
                 String userRegex = matcher.group(3);
                 String innerRegex = userRegex != null ? userRegex : VARIABLE_ROUTES_DEFAULT_REGEX;
+                regex.append("(?<p").append(groupIndex).append(">").append(innerRegex).append(")");
 
-                // quoteReplacement so any $ or \ in the user regex are treated literally
-                // by appendReplacement rather than as replacement back-references.
-                matcher.appendReplacement(regex, Matcher.quoteReplacement("(?<p" + groupIndex + ">" + innerRegex + ")"));
                 groupIndex++;
+                endOfLastParameter = matcher.end();
             }
-            matcher.appendTail(regex);
+            regex.append(quoteLiteral(rawUri.substring(endOfLastParameter)));
 
             return "^" + regex + "$";
+        }
+
+        /**
+         * The text between parameters is no regex: a "." in "/tasks.json" is a dot, not "any character".
+         */
+        private static String quoteLiteral(String literal) {
+            return literal.isEmpty() ? "" : Pattern.quote(literal);
         }
     }
 

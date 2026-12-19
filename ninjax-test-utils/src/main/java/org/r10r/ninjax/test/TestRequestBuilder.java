@@ -39,6 +39,7 @@ public class TestRequestBuilder {
     private Locale locale = Locale.ENGLISH;
     private Optional<NinjaSession> ninjaSession = Optional.empty();
     private final List<NinjaCookie> ninjaCookies = new ArrayList<>();
+    private String remoteAddress = "127.0.0.1";
 
     private TestRequestBuilder(String httpMethod, String routePath) {
         this.httpMethod = Objects.requireNonNull(httpMethod, "httpMethod");
@@ -108,6 +109,11 @@ public class TestRequestBuilder {
         return this;
     }
 
+    public TestRequestBuilder remoteAddress(String remoteAddress) {
+        this.remoteAddress = Objects.requireNonNull(remoteAddress, "remoteAddress");
+        return this;
+    }
+
     /**
      * @throws IllegalArgumentException if the request path does not match the route path
      */
@@ -126,7 +132,8 @@ public class TestRequestBuilder {
                 .ninjaCookies(ninjaCookies)
                 .headers(new Request.Headers(headers))
                 .parameters(new Request.Parameters(parameters))
-                .locale(locale);
+                .locale(locale)
+                .remoteAddress(remoteAddress);
         ninjaSession.ifPresent(builder::ninjaSession);
         return builder.build();
     }

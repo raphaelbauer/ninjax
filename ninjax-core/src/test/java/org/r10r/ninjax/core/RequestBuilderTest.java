@@ -27,6 +27,7 @@ class RequestBuilderTest {
         assertThat(request.getNinjaCookies()).isEmpty();
         assertThat(request.getNinjaSession()).isEmpty();
         assertThat(request.getPathParameters()).isEmpty();
+        assertThat(request.getRemoteAddress()).isEqualTo("127.0.0.1");
     }
 
     @Test
@@ -37,6 +38,7 @@ class RequestBuilderTest {
                 .requestPath("/tasks")
                 .ninjaSession(new NinjaSession(Map.of("userId", "7")))
                 .parameters(new Request.Parameters(Map.of("title", List.of("Buy milk"))))
+                .remoteAddress("203.0.113.7")
                 .build();
 
         // when
@@ -47,6 +49,7 @@ class RequestBuilderTest {
         assertThat(copy.getRequestPath()).isEqualTo("/other");
         assertThat(copy.getNinjaSession().flatMap(s -> s.get("userId"))).isEqualTo(Optional.of("7"));
         assertThat(copy.getParameters().get("title")).isEqualTo(Optional.of("Buy milk"));
+        assertThat(copy.getRemoteAddress()).isEqualTo("203.0.113.7");
     }
 
     @Test
@@ -86,5 +89,40 @@ class RequestBuilderTest {
         assertThat(parameters.getAll("tag")).containsExactly("a", "b").inOrder();
         assertThat(parameters.get("missing")).isEmpty();
         assertThat(parameters.getAll("missing")).isEmpty();
+    }
+
+    @Test
+    void parameters_getIntAndGetLong_parseWholeNumbers() {
+        // given
+        Request.Parameters parameters = new Request.Parameters(Map.of(
+                "page", List.of("2", "3"),
+                "id", List.of("9007199254740993"),
+                "negative", List.of("-5"),
+                "padded", List.of(" 42 ")));
+
+        // when / then
+        assertThat(parameters.getInt("page")).hasValue(2); // the first value
+        assertThat(parameters.getLong("id")).hasValue(9007199254740993L);
+        assertThat(parameters.getInt("negative")).hasValue(-5);
+        assertThat(parameters.getInt("padded")).hasValue(42);
+    }
+
+    @Test
+    void parameters_getIntAndGetLong_areEmptyForMissingOrInvalidNumbers() {
+        // given
+        Request.Parameters parameters = new Request.Parameters(Map.of(
+                "text", List.of("abc"),
+                "empty", List.of(""),
+                "decimal", List.of("1.5"),
+                "tooLargeForInt", List.of("2147483648")));
+
+        // when / then
+        assertThat(parameters.getInt("missing")).isEmpty();
+        assertThat(parameters.getLong("missing")).isEmpty();
+        assertThat(parameters.getInt("text")).isEmpty();
+        assertThat(parameters.getLong("empty")).isEmpty();
+        assertThat(parameters.getLong("decimal")).isEmpty();
+        assertThat(parameters.getInt("tooLargeForInt")).isEmpty();
+        assertThat(parameters.getLong("tooLargeForInt")).hasValue(2147483648L);
     }
 }

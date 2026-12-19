@@ -53,6 +53,17 @@ class TestRequestBuilderTest {
     }
 
     @Test
+    void remoteAddress_defaultsToLocalhost_andCanBeSet() {
+        // when
+        Request defaultRequest = TestRequestBuilder.create("GET", "/").build();
+        Request requestFromElsewhere = TestRequestBuilder.create("GET", "/").remoteAddress("203.0.113.7").build();
+
+        // then
+        assertThat(defaultRequest.getRemoteAddress()).isEqualTo("127.0.0.1");
+        assertThat(requestFromElsewhere.getRemoteAddress()).isEqualTo("203.0.113.7");
+    }
+
+    @Test
     void requestPathNotMatchingTheRoute_fails() {
         // given
         TestRequestBuilder builder = TestRequestBuilder.create("GET", "/tasks/{id: [0-9]+}").requestPath("/tasks/abc");

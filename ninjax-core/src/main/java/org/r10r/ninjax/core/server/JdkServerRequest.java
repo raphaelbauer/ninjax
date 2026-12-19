@@ -2,6 +2,7 @@ package org.r10r.ninjax.core.server;
 
 import com.sun.net.httpserver.HttpExchange;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.List;
 import org.r10r.ninjax.core.NinjaCookie;
@@ -44,6 +45,12 @@ final class JdkServerRequest implements ServerRequest {
     @Override
     public List<NinjaCookie> cookies() {
         return CookieHeaders.parse(exchange.getRequestHeaders().getOrDefault("Cookie", List.of()));
+    }
+
+    @Override
+    public String remoteAddress() {
+        InetSocketAddress remote = exchange.getRemoteAddress();
+        return remote.getAddress() != null ? remote.getAddress().getHostAddress() : remote.getHostString();
     }
 
     @Override

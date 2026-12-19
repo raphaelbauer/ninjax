@@ -108,4 +108,37 @@ class RouteMatchTest {
         // then decoding happens once, in Request.getPathParameter
         assertThat(params).containsExactly("name", "my%20file.txt");
     }
+
+    @Test
+    void literalText_isNoRegex() {
+        // given
+        Router.Route route = route("/tasks.json");
+
+        // when / then: "." is a dot, not "any character"
+        assertThat(route.match("/tasks.json")).hasValue(Map.of());
+        assertThat(route.match("/tasksXjson")).isEmpty();
+    }
+
+    @Test
+    void literalTextWithRegexCharacters_matchesItself() {
+        assertThat(route("/c++").match("/c++")).hasValue(Map.of());
+        assertThat(route("/c++").match("/cc")).isEmpty();
+        assertThat(route("/a|b").match("/a|b")).hasValue(Map.of());
+        assertThat(route("/a|b").match("/a")).isEmpty();
+        assertThat(route("/$price").match("/$price")).hasValue(Map.of());
+        assertThat(route("/files/.*").match("/files/secret.txt")).isEmpty();
+        assertThat(route("/x\\E.y").match("/x\\E.y")).hasValue(Map.of()); // "\E" ends Pattern.quote's \Q...\E
+    }
+
+    @Test
+    void literalTextAroundParameters_isQuoted_andParameterRegexStaysARegex() {
+        // given
+        Router.Route route = route("/api/v1.0/{id: [0-9]+}.json");
+
+        // when / then
+        assertThat(route.match("/api/v1.0/42.json")).hasValue(Map.of("id", "42"));
+        assertThat(route.match("/api/v1x0/42.json")).isEmpty();
+        assertThat(route.match("/api/v1.0/42xjson")).isEmpty();
+        assertThat(route.match("/api/v1.0/abc.json")).isEmpty();
+    }
 }
