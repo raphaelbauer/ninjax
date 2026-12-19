@@ -71,11 +71,7 @@ public class TodoController {
      * @return the "id" parameter, or empty if it is missing or not a number
      */
     private static Optional<Long> taskId(Request request) {
-        try {
-            return request.getParameters().get("id").map(Long::parseLong);
-        } catch (NumberFormatException notANumber) {
-            return Optional.empty();
-        }
+        return request.getParameters().getLong("id");
     }
 
     private static Result invalidTaskId() {

@@ -434,7 +434,7 @@ You validate data inside your controller methods.
 
 ```java
 public Result addTask(Request request) {
-    String title = request.parameters().get("title").orElse("");
+    String title = request.getParameters().get("title").orElse("");
     
     if (title.trim().isEmpty()) {
         return Result.builder()
@@ -487,7 +487,7 @@ public Result uploadFile(Request request) {
         // Check content type: file.contentType()
     }
     
-    return Result.ok().build();
+    return Result.ok();
 }
 ```
 
@@ -626,19 +626,36 @@ router.GET("/users/{id}").with(controller::getUser);
 router.GET("/users/{id: [0-9]+}").with(controller::getUserById);
 ```
 
+Only the parts in `{...}` are regular expressions. Everything else is matched literally: `/tasks.json` matches
+`/tasks.json` only. Up to 0.7.0 the whole path was a regex, so `.` matched any character and a route like
+`/files/.*` matched every file. If you relied on that, move the regex into a parameter: `/files/{name: .*}`.
+
 `HEAD` requests are answered by the matching `GET` route: same status and headers, but no body.
 Use `router.HEAD(...)` only if a `HEAD` request should do something different.
+
+A request for a path that has routes for other HTTP methods only, e.g. a `GET` to a form that only has a `POST`
+route, is answered with `405 Method Not Allowed` and an `Allow` header listing these methods. Paths without any
+route get a `404`.
+
+Query and form parameters are read from the request. `getInt` and `getLong` are empty if the parameter is missing
+or not a number:
 
 ```java
 public Result doStuff(Request request) {
 
-    Optional<String> email = request.parameters().get("email");
+    Optional<String> email = request.getParameters().get("email");
+    int page = request.getParameters().getInt("page").orElse(1);
 
-    // do stuff
+    // The IP address of the client. Behind a reverse proxy it is the address of the proxy.
+    String clientIp = request.getRemoteAddress();
 
     return Result.ok();
 }
 ```
+
+`getRemoteAddress()` does not look at `X-Forwarded-For`, because every client can send that header with any
+value. If your app runs behind a proxy that sets it, read the header yourself and trust only the part your proxy
+added.
 
 
 ### Testing

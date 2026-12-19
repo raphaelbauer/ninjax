@@ -116,9 +116,13 @@ Register all routes before the server starts: `RouteFinder` takes a snapshot of 
 A HEAD request without an explicit `router.HEAD(...)` route falls back to the GET route (in `RouteFinder`).
 Both servers (`NinjaHttpServer`, `NinjaJetty`) then send status and headers but never invoke the body renderer.
 
+Only the `{...}` parts of a route are regexes. Literal text is quoted (`Pattern.quote`), so `/tasks.json` does not
+match `/tasksXjson`. A path that has routes for other methods only is answered with 405 and an `Allow` header
+(`RouteFinder.allowedMethods`), a path without any route with 404.
+
 ### 3. Immutable Request/Result Pattern
 - **Request**: Immutable class (with builder) containing all HTTP request data (method, path, headers, params, body,
-  session, locale). `Request.builder()` has defaults for every field, so tests only set what matters.
+  remote address, session, locale). `Request.builder()` has defaults for every field, so tests only set what matters.
 - **Result**: Immutable record representing HTTP response (status, content, cookies, session state)
 - Controllers are pure functions: `Request → Result`
 - The body is written by a `Result.OutputStreamRenderer`, which may throw `IOException`. Don't catch it in a renderer:

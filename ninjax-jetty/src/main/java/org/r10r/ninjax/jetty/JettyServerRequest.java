@@ -59,6 +59,18 @@ final class JettyServerRequest implements ServerRequest {
     }
 
     @Override
+    public String remoteAddress() {
+        return withoutBrackets(httpServletRequest.getRemoteAddr());
+    }
+
+    /**
+     * Jetty writes IPv6 addresses in brackets ("[0:0:0:0:0:0:0:1]"), the JDK server does not.
+     */
+    static String withoutBrackets(String address) {
+        return address.startsWith("[") && address.endsWith("]") ? address.substring(1, address.length() - 1) : address;
+    }
+
+    @Override
     public List<NinjaCookie> cookies() {
         if (httpServletRequest.getCookies() == null) {
             return List.of();

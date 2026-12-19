@@ -27,6 +27,12 @@ public interface ServerRequest {
     List<NinjaCookie> cookies();
 
     /**
+     * @return the IP address of the client (or of the last proxy), e.g. "203.0.113.7" or "2001:db8:0:0:0:0:0:1".
+     * IPv6 addresses without brackets.
+     */
+    String remoteAddress();
+
+    /**
      * Reads the parameters and uploaded files. This may read the request body, so the NinjaRequestHandler calls
      * it only once, and only for requests that matched a route.
      *

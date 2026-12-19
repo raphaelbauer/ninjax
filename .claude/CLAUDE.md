@@ -73,6 +73,9 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `AssetsController` builds classpath resource names as strings and rejects `..`, `\` and NUL segments. Don't go
   back to `java.nio.file.Path`: on Unix `\` is no separator for `Path`, but the classloader of a directory classpath
   resolves `assets/..\conf` (after `\` -> `/`) to `conf/`, which leaked `application.secret` up to 0.7.0.
+- `Request.getRemoteAddress()` comes from `ServerRequest.remoteAddress()`. Jetty's `getRemoteAddr()` puts IPv6
+  addresses in brackets, the JDK's `getHostAddress()` does not, so `JettyServerRequest` removes them. The builder
+  default is `127.0.0.1`. `X-Forwarded-For` is deliberately not used (any client can send it).
 - `Request.Parameters` and `Request.Headers` hold `Map<String, List<String>>` (immutable, deep copied). Jetty's
   `String[]` parameter map is converted in `NinjaJettyHelper.toParameters`.
 - `NinjaProperties` has typed getters (`getInt`, `getLong`, `getBoolean`) that fail with the key name on invalid
