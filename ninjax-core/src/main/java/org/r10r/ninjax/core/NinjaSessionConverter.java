@@ -14,6 +14,13 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+/**
+ * Turns a NinjaSession into the signed NINJA_SESSION cookie and back.
+ *
+ * <p>Every session expires: after application.session.expire_time_in_seconds, or after 30 days if that is not
+ * set. The expiry is sliding: each time a controller sends the session again (Result.withNinjaSession), it gets a
+ * fresh expiry date.
+ */
 public class NinjaSessionConverter {
 
     private static final Logger logger = Logger.getLogger(NinjaSessionConverter.class.getName());
@@ -24,11 +31,20 @@ public class NinjaSessionConverter {
      */
     public static final String APPLICATION_SECRET_KEY = "application.secret";
     private static final String NINJA_SESSION_PATH = "/";
-    private static final int BROWSER_SESSION_COOKIE_MAX_AGE = -1;
     private static final String SESSION_COOKIE_SAME_SITE_KEY = "application.session.cookie.same_site";
-    
-    
-    private final Optional<Long> sessionExpiryTimeInSeconds;
+    private static final String SESSION_EXPIRY_KEY = "application.session.expire_time_in_seconds";
+
+    private static final Duration DEFAULT_SESSION_EXPIRY = Duration.ofDays(30);
+
+    // Servers behind a load balancer never have exactly the same time. Without a tolerance, a session that one
+    // server issued would be "not valid yet" on another server whose clock is a second behind.
+    private static final Duration CLOCK_SKEW_TOLERANCE = Duration.ofSeconds(60);
+
+    // Browsers drop cookies above about 4096 bytes (name, value and attributes together). A dropped session
+    // cookie logs the user out without any error, so a session that big fails when it is created.
+    private static final int MAX_SESSION_COOKIE_VALUE_CHARS = 3800;
+
+    private final Duration sessionExpiry;
     private final boolean sessionCookieSecure;
     private final SameSite sessionCookieSameSite;
     
@@ -56,7 +72,14 @@ public class NinjaSessionConverter {
 
         this.secretKeyForSessionSigning = new SecretKeySpec(decodedKey, 0, decodedKey.length, "HmacSHA256");
 
-        this.sessionExpiryTimeInSeconds = ninjaProperties.getLong("application.session.expire_time_in_seconds");
+        this.sessionExpiry = ninjaProperties.getLong(SESSION_EXPIRY_KEY)
+                .map(Duration::ofSeconds)
+                .orElse(DEFAULT_SESSION_EXPIRY);
+        if (!sessionExpiry.isPositive()) {
+            throw new RuntimeException(String.format(
+                    "'%s' in 'conf/application.conf' must be greater than 0, but is %d.",
+                    SESSION_EXPIRY_KEY, sessionExpiry.getSeconds()));
+        }
         this.sessionCookieSecure = ninjaProperties.getBoolean("application.session.cookie.secure")
                 .orElse(true); // Default to true (secure) if not specified
         this.sessionCookieSameSite = extractSessionCookieSameSite(ninjaProperties, sessionCookieSecure);
@@ -87,18 +110,24 @@ public class NinjaSessionConverter {
             Instant now = Instant.now();
 
             Optional<Instant> notBefore = numericDateClaim(claims, "nbf");
-            if (notBefore.isPresent() && now.isBefore(notBefore.get())) {
+            if (notBefore.isPresent() && now.plus(CLOCK_SKEW_TOLERANCE).isBefore(notBefore.get())) {
                 return Optional.empty();
             }
 
-            Optional<Instant> expiration = numericDateClaim(claims, "exp");
-            if (expiration.isPresent() && now.isAfter(expiration.get())) {
+            // Sessions of NinjaX 0.7.0 and older have no "exp" if no expiry was configured. They expire after the
+            // configured (or default) time since they were issued, instead of never.
+            Optional<Instant> expiration = numericDateClaim(claims, "exp")
+                    .or(() -> numericDateClaim(claims, "iat").map(issuedAt -> issuedAt.plus(sessionExpiry)));
+            if (expiration.isEmpty() || now.isAfter(expiration.get())) {
                 return Optional.empty();
             }
 
+            // The dates belong to the cookie, not to the session. A session sent again gets fresh ones.
             Map<String, String> sessionMap = new HashMap<>();
             for (var e : claims.entrySet()) {
-                sessionMap.put(e.getKey(), e.getValue().toString());
+                if (!NinjaSession.RESERVED_KEYS.contains(e.getKey())) {
+                    sessionMap.put(e.getKey(), e.getValue().toString());
+                }
             }
             var ninjaSession = new NinjaSession(sessionMap);
 
@@ -140,36 +169,41 @@ public class NinjaSessionConverter {
                 Optional.of(sessionCookieSameSite));
     }
 
+    /**
+     * @throws IllegalStateException if the session is too large to be stored in a cookie and read back
+     */
     public NinjaCookie createCookieWithInformationOfNinjaSession(NinjaSession ninjaSession) {
-
-        // some setup
         Instant now = Instant.now();
 
-        Optional<Instant> expiryInstant = Optional.empty();
-
-        if (ninjaSession.get("exp").isPresent()) {
-            expiryInstant = Optional.of(Instant.ofEpochSecond(Long.parseLong(ninjaSession.get("exp").get())));
-        }
-
-        if (expiryInstant.isEmpty() && sessionExpiryTimeInSeconds.isPresent()) {
-            expiryInstant = Optional.of(now.plusSeconds(sessionExpiryTimeInSeconds.get()));
-        }
-
-        // build jwt. Dates are stored as seconds since the epoch (JWT standard).
+        // Dates are stored as seconds since the epoch (JWT standard). A fresh expiry every time: sliding expiry.
         Map<String, Object> claims = new HashMap<>(ninjaSession.keyValueStore());
         claims.put("nbf", now.getEpochSecond());
         claims.put("iat", now.getEpochSecond());
-        expiryInstant.ifPresent(i -> claims.put("exp", i.getEpochSecond()));
+        claims.put("exp", now.plus(sessionExpiry).getEpochSecond());
 
         String jws = Jwt.sign(claims, secretKeyForSessionSigning);
+        requireReadableAsCookie(jws);
 
-        // Max-Age=0 tells the browser to delete the cookie right away, so a cookie without expiry
-        // must use -1 (no Max-Age attribute at all). The browser then keeps it until it is closed.
-        // An expiry that already passed becomes 0, so the stale cookie gets deleted.
-        var maxAge = expiryInstant.map(i -> (int) Math.clamp(Duration.between(now, i).getSeconds(), 0, Integer.MAX_VALUE))
-                .orElse(BROWSER_SESSION_COOKIE_MAX_AGE);
-
+        int maxAge = (int) Math.min(sessionExpiry.getSeconds(), Integer.MAX_VALUE);
         return sessionCookie(jws, maxAge);
+    }
+
+    /**
+     * Fails right away if the browser would drop the cookie or the next request could not read it (e.g. a value
+     * longer than the JWT parser accepts). Otherwise the user would silently lose the session.
+     */
+    private void requireReadableAsCookie(String jws) {
+        if (jws.length() > MAX_SESSION_COOKIE_VALUE_CHARS) {
+            throw new IllegalStateException("The session is too large for a cookie (" + jws.length()
+                    + " characters, at most " + MAX_SESSION_COOKIE_VALUE_CHARS + "). Browsers drop larger cookies."
+                    + " Store less in the session, e.g. an id instead of whole objects.");
+        }
+        try {
+            Jwt.verify(jws, secretKeyForSessionSigning);
+        } catch (JwtException e) {
+            throw new IllegalStateException("The session could not be read back (" + e.getMessage()
+                    + "). Store less in the session, e.g. shorter values.", e);
+        }
     }
 
 }

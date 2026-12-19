@@ -267,7 +267,7 @@ Sessions are stored as signed JWT in the `NINJA_SESSION` cookie. These propertie
 | Property | Default | Description |
 |----------|---------|-------------|
 | `application.secret` | (required) | Base64-encoded secret (at least 32 bytes) used to sign the session. |
-| `application.session.expire_time_in_seconds` | (not set) | Lifetime of the session in seconds. Without it the cookie lives until the browser is closed. |
+| `application.session.expire_time_in_seconds` | `2592000` (30 days) | Lifetime of the session in seconds. The signed token expires, not only the cookie in the browser. Each time a controller sends the session again, the lifetime starts over (sliding expiry). |
 | `application.session.cookie.secure` | `true` | Only send the session cookie over HTTPS. Set to `false` for local development over plain HTTP. |
 | `application.session.cookie.same_site` | `Lax` | SameSite attribute of the session cookie: `Strict`, `Lax` or `None` (case-insensitive). `Lax` stops browsers from sending the session on cross-site POST requests (CSRF). `None` requires `application.session.cookie.secure=true`. |
 
@@ -452,6 +452,13 @@ Nothing is kept on the server, so any instance of your application can handle an
 The session is **signed, not encrypted**. A client can't change it without the signature check failing, but
 anyone who has the cookie can read its content. Store ids (e.g. a user id) in the session, never passwords,
 tokens or other secrets.
+
+Every session expires after `application.session.expire_time_in_seconds` (default: 30 days). The expiry is
+sliding: each `Result.withNinjaSession(...)` gives the session a fresh lifetime, so active users stay logged in.
+Servers may differ by up to 60 seconds in their clocks, which matters if several instances share the sessions.
+
+Keep the session small. The keys `exp`, `iat` and `nbf` are reserved for the cookie's dates. A session too large
+for a cookie (about 4 KB, browsers silently drop larger ones) fails with an `IllegalStateException` when it is sent.
 
 ```java
 public Result login(Request request) {

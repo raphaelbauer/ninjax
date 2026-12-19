@@ -79,17 +79,33 @@ public class NinjaSessionConverterTest {
     }
 
     @Test
-    public void shouldCreateBrowserSessionCookieWhenNoExpiryIsConfigured() {
+    public void shouldExpireSessionAfter30DaysWhenNoExpiryIsConfigured() {
         // given
-        NinjaSessionConverter converter = new NinjaSessionConverter(new NinjaProperties(
-                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32))));
+        NinjaSessionConverter converter = converterWithOldImplementationSecret();
+        long thirtyDays = 30L * 24 * 60 * 60;
 
         // when
         NinjaCookie cookie = converter.createCookieWithInformationOfNinjaSession(new NinjaSession(Map.of("user", "bob")));
 
-        // then
-        assertThat(cookie.maxAge()).isEqualTo(-1);
+        // then the token itself expires, not only the cookie in the browser
+        assertThat(cookie.maxAge()).isEqualTo((int) thirtyDays);
+        long exp = ((Number) Jwt.verify(cookie.value(), oldImplementationKey()).get("exp")).longValue();
+        long now = Instant.now().getEpochSecond();
+        assertThat(exp).isIn(Range.closed(now + thirtyDays - 5, now + thirtyDays));
         assertThat(converter.extractSessionFromCookie(cookie).orElseThrow().get("user")).hasValue("bob");
+    }
+
+    @Test
+    public void shouldRejectExpiryOfZeroSeconds() {
+        // given
+        NinjaProperties properties = propertiesWithValidSecretAnd(Map.of(
+                "application.session.expire_time_in_seconds", "0"));
+
+        // when
+        RuntimeException exception = assertThrows(RuntimeException.class, () -> new NinjaSessionConverter(properties));
+
+        // then
+        assertThat(exception).hasMessageThat().contains("application.session.expire_time_in_seconds");
     }
 
     @Test
@@ -103,22 +119,7 @@ public class NinjaSessionConverterTest {
         NinjaCookie cookie = converter.createCookieWithInformationOfNinjaSession(new NinjaSession(Map.of("user", "bob")));
 
         // then
-        assertThat(cookie.maxAge()).isIn(Range.closed(3599, 3600));
-    }
-
-    @Test
-    public void shouldDeleteCookieWhenSessionExpiryAlreadyPassed() {
-        // given
-        NinjaSessionConverter converter = new NinjaSessionConverter(new NinjaProperties(
-                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32))));
-        String expiredOneMinuteAgo = String.valueOf(Instant.now().minusSeconds(60).getEpochSecond());
-
-        // when
-        NinjaCookie cookie = converter.createCookieWithInformationOfNinjaSession(
-                new NinjaSession(Map.of("user", "bob", "exp", expiredOneMinuteAgo)));
-
-        // then
-        assertThat(cookie.maxAge()).isEqualTo(0);
+        assertThat(cookie.maxAge()).isEqualTo(3600);
     }
 
     private static NinjaProperties propertiesWithValidSecretAnd(Map<String, String> additionalValues) {
@@ -228,23 +229,25 @@ public class NinjaSessionConverterTest {
 
         // then
         assertThat(extracted.isPresent()).isTrue();
-        assertThat(extracted.get().get("username")).hasValue("alice");
-        assertThat(extracted.get().get("nbf")).isPresent();
-        assertThat(extracted.get().get("iat")).isPresent();
+        assertThat(extracted.get().keyValueStore()).containsExactly("username", "alice");
     }
 
     @Test
-    public void shouldKeepExpiryOfExistingSessionWhenCreatingCookieAgain() {
-        // given
-        NinjaSessionConverter converter = converterWithOldImplementationSecret();
-        NinjaSession session = new NinjaSession(Map.of("username", "alice", "exp", "4102444800"));
+    public void shouldGiveSessionAFreshExpiryWhenItIsSentAgain() {
+        // given a session that expires in one minute
+        NinjaSessionConverter converter = new NinjaSessionConverter(new NinjaProperties(Map.of(
+                NinjaSessionConverter.APPLICATION_SECRET_KEY, JwtTest.OLD_IMPLEMENTATION_SECRET,
+                "application.session.expire_time_in_seconds", "3600")));
+        long now = Instant.now().getEpochSecond();
+        String token = Jwt.sign(Map.of("username", "alice", "exp", now + 60), oldImplementationKey());
+        NinjaSession session = converter.extractSessionFromCookie(sessionCookie(token)).orElseThrow();
 
-        // when
-        NinjaCookie cookie = converter.createCookieWithInformationOfNinjaSession(session);
+        // when a controller sends it again
+        NinjaCookie cookie = converter.createCookieWithInformationOfNinjaSession(session.withValue("page", "2"));
 
-        // then
-        Map<String, Object> claims = Jwt.verify(cookie.value(), oldImplementationKey());
-        assertThat(claims).containsEntry("exp", 4102444800L);
+        // then it expires one hour from now (sliding expiry)
+        long exp = ((Number) Jwt.verify(cookie.value(), oldImplementationKey()).get("exp")).longValue();
+        assertThat(exp).isIn(Range.closed(now + 3600, now + 3605));
     }
 
     @Test
@@ -260,7 +263,7 @@ public class NinjaSessionConverterTest {
         assertThat(session.isPresent()).isTrue();
         assertThat(session.get().get("username")).hasValue("alice");
         assertThat(session.get().get("note")).hasValue("say \"hi\"\nüñ");
-        assertThat(session.get().get("exp")).hasValue("4102444800");
+        assertThat(session.get().get("exp")).isEmpty();
     }
 
     @Test
@@ -305,10 +308,10 @@ public class NinjaSessionConverterTest {
 
     @Test
     public void shouldIgnoreSessionThatIsNotValidYet() {
-        // given
+        // given a session that becomes valid in two minutes, more than the clock skew tolerance
         NinjaSessionConverter converter = converterWithOldImplementationSecret();
-        long inOneMinute = Instant.now().plusSeconds(60).getEpochSecond();
-        String token = Jwt.sign(Map.of("username", "alice", "nbf", inOneMinute), oldImplementationKey());
+        long inTwoMinutes = Instant.now().plusSeconds(120).getEpochSecond();
+        String token = Jwt.sign(Map.of("username", "alice", "nbf", inTwoMinutes, "exp", 4102444800L), oldImplementationKey());
 
         // when
         Optional<NinjaSession> session = converter.extractSessionFromCookie(sessionCookie(token));
@@ -347,12 +350,84 @@ public class NinjaSessionConverterTest {
     public void shouldIgnoreSessionWithNonNumericNotBefore() {
         // given
         NinjaSessionConverter converter = converterWithOldImplementationSecret();
-        String token = Jwt.sign(Map.of("username", "alice", "nbf", true), oldImplementationKey());
+        String token = Jwt.sign(Map.of("username", "alice", "nbf", true, "exp", 4102444800L), oldImplementationKey());
 
         // when
         Optional<NinjaSession> session = converter.extractSessionFromCookie(sessionCookie(token));
 
         // then
         assertThat(session.isPresent()).isFalse();
+    }
+
+    @Test
+    public void shouldAcceptSessionFromServerWhoseClockIsAhead() {
+        // given a session issued by a server whose clock is 30 seconds ahead
+        NinjaSessionConverter converter = converterWithOldImplementationSecret();
+        long now = Instant.now().getEpochSecond();
+        String token = Jwt.sign(Map.of("username", "alice", "nbf", now + 30, "iat", now + 30, "exp", now + 3600),
+                oldImplementationKey());
+
+        // when
+        Optional<NinjaSession> session = converter.extractSessionFromCookie(sessionCookie(token));
+
+        // then
+        assertThat(session.isPresent()).isTrue();
+    }
+
+    @Test
+    public void shouldExpireSessionWithoutExpiryOfOlderVersions_afterTheConfiguredTimeSinceIssuedAt() {
+        // given sessions of NinjaX 0.7.0 without "exp", issued 31 days and 1 day ago
+        NinjaSessionConverter converter = converterWithOldImplementationSecret();
+        long now = Instant.now().getEpochSecond();
+        long day = 24 * 60 * 60;
+        String old = Jwt.sign(Map.of("username", "alice", "iat", now - 31 * day, "nbf", now - 31 * day),
+                oldImplementationKey());
+        String recent = Jwt.sign(Map.of("username", "alice", "iat", now - day, "nbf", now - day),
+                oldImplementationKey());
+
+        // when / then the default lifetime is 30 days
+        assertThat(converter.extractSessionFromCookie(sessionCookie(old)).isPresent()).isFalse();
+        assertThat(converter.extractSessionFromCookie(sessionCookie(recent)).isPresent()).isTrue();
+    }
+
+    @Test
+    public void shouldIgnoreSessionWithoutAnyDate() {
+        // given a token whose age can't be told
+        NinjaSessionConverter converter = converterWithOldImplementationSecret();
+        String token = Jwt.sign(Map.of("username", "alice"), oldImplementationKey());
+
+        // when
+        Optional<NinjaSession> session = converter.extractSessionFromCookie(sessionCookie(token));
+
+        // then
+        assertThat(session.isPresent()).isFalse();
+    }
+
+    @Test
+    public void shouldFailWhenSessionIsTooLargeForACookie() {
+        // given
+        NinjaSessionConverter converter = converterWithOldImplementationSecret();
+        NinjaSession session = new NinjaSession(Map.of("a", "x".repeat(1500), "b", "y".repeat(1500)));
+
+        // when
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> converter.createCookieWithInformationOfNinjaSession(session));
+
+        // then
+        assertThat(exception).hasMessageThat().contains("too large for a cookie");
+    }
+
+    @Test
+    public void shouldFailWhenSessionCouldNotBeReadBack() {
+        // given a value that fits into a cookie, but is longer than the JWT parser accepts (2048 characters)
+        NinjaSessionConverter converter = converterWithOldImplementationSecret();
+        NinjaSession session = new NinjaSession(Map.of("a", "x".repeat(2100)));
+
+        // when
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> converter.createCookieWithInformationOfNinjaSession(session));
+
+        // then
+        assertThat(exception).hasMessageThat().contains("could not be read back");
     }
 }

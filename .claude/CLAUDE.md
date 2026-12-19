@@ -42,6 +42,9 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - **JWT**: there is no JWT library. `ninjax-core/.../core/jwt/Jwt` has `sign(claims, key)` and `verify(token, key)`
   (HS256 only, strict JSON parser in `JwtJson`). Date claims (`nbf`, `iat`, `exp`) are handled in
   `NinjaSessionConverter`. Keep the wire format stable (`JwtTest.OLD_IMPLEMENTATION_TOKEN`) or user sessions break.
+- Sessions always get an `exp` (default 30 days, sliding). `exp`/`iat`/`nbf` are stripped when a cookie is read and
+  are reserved keys in `NinjaSession`. Tokens of 0.7.0 without `exp` expire at `iat` + lifetime; `nbf` has 60 s
+  tolerance for clock skew between servers. JWT numbers below 2^31 are parsed as `Integer`: use `Number` in tests.
 - `junit:junit:4.x` shows up on the test classpath only transitively via Google Truth. That is expected.
 
 ## Building and testing
