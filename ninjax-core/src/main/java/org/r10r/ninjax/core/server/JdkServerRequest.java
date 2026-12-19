@@ -49,7 +49,8 @@ final class JdkServerRequest implements ServerRequest {
     @Override
     public Body readBody() throws IOException {
         RequestBodyParser.ParsedBody parsedBody = RequestBodyParser.parse(
-                exchange, tempFilesToDelete, settings.maxUploadBytes(), settings.maxInMemoryBytes());
+                exchange, tempFilesToDelete, settings.maxUploadBytes(), settings.maxInMemoryBytes(),
+                settings.maxFormFields());
         return new Body(
                 parsedBody.parameters(),
                 RequestBodyParser.inputStreamGetter(exchange, parsedBody, settings.maxUploadBytes()),

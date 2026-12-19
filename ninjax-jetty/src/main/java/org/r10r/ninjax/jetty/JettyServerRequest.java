@@ -7,17 +7,22 @@ import jakarta.servlet.http.Part;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import org.r10r.ninjax.core.FileItem;
 import org.r10r.ninjax.core.NinjaCookie;
 import org.r10r.ninjax.core.PayloadTooLargeException;
 import org.r10r.ninjax.core.Request;
+import org.r10r.ninjax.core.server.FormParser;
 import org.r10r.ninjax.core.server.LimitedInputStream;
 import org.r10r.ninjax.core.server.ServerRequest;
+import org.r10r.ninjax.core.server.ServerSettings;
 import org.r10r.ninjax.jetty.NinjaJetty.NinjaJettyHelper;
 
 /**
@@ -27,13 +32,15 @@ final class JettyServerRequest implements ServerRequest {
 
     private final HttpServletRequest httpServletRequest;
     private final long maxUploadBytes;
+    private final int maxFormFields;
 
     // created on first use, then the same stream for every call, so its byte count is never reset
     private Optional<InputStream> limitedBody = Optional.empty();
 
-    JettyServerRequest(HttpServletRequest httpServletRequest, long maxUploadBytes) {
+    JettyServerRequest(HttpServletRequest httpServletRequest, ServerSettings settings) {
         this.httpServletRequest = httpServletRequest;
-        this.maxUploadBytes = maxUploadBytes;
+        this.maxUploadBytes = settings.maxUploadBytes();
+        this.maxFormFields = settings.maxFormFields();
     }
 
     @Override
@@ -70,14 +77,29 @@ final class JettyServerRequest implements ServerRequest {
         if (isMultipart()) {
             // Must be set before the parameters are read. Without explicit limits Jetty accepts uploads of any
             // size, which lets a client fill up the temp directory. These limits also cover chunked uploads that
-            // don't send a Content-Length.
+            // don't send a Content-Length. The number of parts is limited by the context's maxFormKeys.
             httpServletRequest.setAttribute("org.eclipse.jetty.multipartConfig", new MultipartConfigElement(
                     System.getProperty("java.io.tmpdir"), maxUploadBytes, maxUploadBytes, 0));
+            return new Body(
+                    NinjaJettyHelper.toParameters(httpServletRequest.getParameterMap()),
+                    this::limitedBody,
+                    this::files);
         }
-        return new Body(
-                NinjaJettyHelper.toParameters(httpServletRequest.getParameterMap()),
-                this::limitedBody,
-                this::files);
+
+        // Query strings and urlencoded bodies are parsed by the FormParser of ninjax-core, exactly like on the JDK
+        // server. Jetty's own form parser (getParameterMap) gets quadratically slower with repeated keys: a few
+        // MiB of "a=1&a=1&..." keep a thread busy for minutes.
+        Map<String, List<String>> parameters = new LinkedHashMap<>();
+        String rawQuery = httpServletRequest.getQueryString();
+        if (rawQuery != null) {
+            FormParser.parseUrlEncoded(rawQuery, StandardCharsets.UTF_8, parameters, maxFormFields);
+        }
+        String contentType = Optional.ofNullable(httpServletRequest.getContentType()).orElse("");
+        if (FormParser.isFormMethod(httpMethod()) && FormParser.isUrlEncodedForm(contentType)) {
+            FormParser.parseUrlEncodedBody(limitedBody(), contentType, parameters, maxFormFields);
+            return new Body(parameters, InputStream::nullInputStream, this::files);
+        }
+        return new Body(parameters, this::limitedBody, this::files);
     }
 
     private boolean isMultipart() {

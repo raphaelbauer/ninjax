@@ -304,12 +304,14 @@ Things to keep in mind:
 
 #### HTTP server limits
 
-The built-in HTTP server protects itself with a few limits. The defaults are fine for most applications:
+Both servers protect themselves with a few limits. The defaults are fine for most applications. Jetty uses
+`maxUploadBytes` and `maxFormFields`, the JDK server all of them:
 
 | Property | Default | Meaning |
 |---|---|---|
 | `ninja.http.maxUploadBytes` | `10485760` (10 MiB) | Max size of a request body. Bigger bodies get a 413. |
 | `ninja.http.maxInMemoryBytes` | `10485760` (10 MiB) | Max size of a single multipart text field (form fields are kept in memory). Bigger ones get a 413. Uploaded files always go to temp files. |
+| `ninja.http.maxFormFields` | `1000` | Max number of fields in a query string or urlencoded form, and max number of parts (fields and files) in a multipart form. More get a 413 (Jetty: 400 for multipart). Keeps one request from becoming millions of parameters or temp files. |
 | `ninja.http.maxConcurrentRequests` | `1000` | Max requests processed at the same time. Every request beyond that gets a 503 right away. |
 | `ninja.http.maxRequestTimeSeconds` | `60` | Max time from the first byte of a request until its body is fully read. Stops slow clients (slowloris) from holding connections forever. `0` = no limit. |
 | `ninja.http.maxResponseTimeSeconds` | `300` | Max time from the fully read request until the response is fully written. This includes the time your controller needs. Stops clients that never read the response. `0` = no limit. |

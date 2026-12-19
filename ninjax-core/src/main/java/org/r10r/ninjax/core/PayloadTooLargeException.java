@@ -6,8 +6,9 @@ import java.util.IdentityHashMap;
 import java.util.Set;
 
 /**
- * The request body is larger than the server allows (ninja.http.maxUploadBytes, or ninja.http.maxInMemoryBytes
- * for a multipart text field). Both servers answer it with 413 Payload Too Large.
+ * The request body is larger than the server allows (ninja.http.maxUploadBytes, ninja.http.maxInMemoryBytes
+ * for a multipart text field, or ninja.http.maxFormFields for the number of form fields). Both servers answer it
+ * with 413 Payload Too Large.
  *
  * It is an IOException because it is thrown while the body is read. Controllers read the body lazily and can
  * only throw unchecked exceptions, so it usually arrives wrapped (e.g. in an UncheckedIOException). Use

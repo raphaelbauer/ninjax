@@ -4,12 +4,15 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
 
 /**
  * The settings of the HTTP servers, read from NinjaProperties. NinjaHttpServer uses all of them, NinjaJetty only
- * port and maxUploadBytes.
+ * port, maxUploadBytes and maxFormFields.
  *
  * @param port ninja.port (default 8080)
  * @param maxUploadBytes ninja.http.maxUploadBytes (default 10 MiB): max request body size, 413 beyond
  * @param maxInMemoryBytes ninja.http.maxInMemoryBytes (default 10 MiB): max size of a multipart text field,
  *        413 beyond. Text fields become String parameters, so they are kept in memory.
+ * @param maxFormFields ninja.http.maxFormFields (default 1000): max number of pairs in a query string or
+ *        urlencoded body and max number of parts in a multipart body, 413 beyond (Jetty: 400 for multipart).
+ *        Keeps a single request from turning into millions of parameters or temp files.
  * @param maxConcurrentRequests ninja.http.maxConcurrentRequests (default 1000): requests beyond this are
  *        answered with 503 right away instead of piling up. Worst case memory for buffered bodies is roughly
  *        maxConcurrentRequests * maxUploadBytes.
@@ -22,12 +25,16 @@ public record ServerSettings(
         int port,
         long maxUploadBytes,
         long maxInMemoryBytes,
+        int maxFormFields,
         int maxConcurrentRequests,
         long maxRequestTimeSeconds,
         long maxResponseTimeSeconds) {
 
     private static final int DEFAULT_PORT = 8080;
     private static final long DEFAULT_LIMIT_BYTES = 10L * 1024L * 1024L; // 10 MiB
+
+    // the same default as Jetty's maxFormKeys
+    private static final int DEFAULT_MAX_FORM_FIELDS = 1000;
 
     // Virtual threads make waiting requests cheap, so the cap is well above the classic 200 thread pools of
     // Jetty/Tomcat. We answer 503 instead of queueing, so a too low cap would reject normal bursts.
@@ -43,6 +50,7 @@ public record ServerSettings(
                 ninjaProperties.getInt("ninja.port").orElse(DEFAULT_PORT),
                 ninjaProperties.getLong("ninja.http.maxUploadBytes").orElse(DEFAULT_LIMIT_BYTES),
                 ninjaProperties.getLong("ninja.http.maxInMemoryBytes").orElse(DEFAULT_LIMIT_BYTES),
+                ninjaProperties.getInt("ninja.http.maxFormFields").orElse(DEFAULT_MAX_FORM_FIELDS),
                 Math.max(1, ninjaProperties.getInt("ninja.http.maxConcurrentRequests")
                         .orElse(DEFAULT_MAX_CONCURRENT_REQUESTS)),
                 ninjaProperties.getLong("ninja.http.maxRequestTimeSeconds").orElse(DEFAULT_MAX_REQUEST_TIME_SECONDS),

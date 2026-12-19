@@ -331,6 +331,7 @@ Application configuration lives in `conf/application.conf` on the classpath (pro
 - `ninja.port` - HTTP server port (default: 8080). `0` lets the OS pick a free port, `server.port()` tells which (for tests)
 - `ninja.http.maxUploadBytes` - Max request body size, 413 beyond (default: 10485760)
 - `ninja.http.maxInMemoryBytes` - Max size of a multipart text field (kept in memory), 413 beyond. Files always go to temp files (default: 10485760)
+- `ninja.http.maxFormFields` - Max fields of a query string or urlencoded form and max parts of a multipart form, 413 beyond (default: 1000)
 - `ninja.http.maxConcurrentRequests` - Max requests processed at once, 503 beyond (default: 1000)
 - `ninja.http.maxRequestTimeSeconds` - Max time to receive a request incl. body, 0 = no limit (default: 60)
 - `ninja.http.maxResponseTimeSeconds` - Max time from received request to written response, 0 = no limit (default: 300)

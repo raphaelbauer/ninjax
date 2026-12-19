@@ -72,8 +72,8 @@ public class NinjaJetty implements NinjaServer {
 
         ServletContextHandler context = new ServletContextHandler(ServletContextHandler.NO_SECURITY);
         context.setContextPath("/");
-        // Jetty's own default for urlencoded forms is 200 KB. Use the same limit as for everything else.
-        context.setMaxFormContentSize((int) Math.min(settings.maxUploadBytes(), Integer.MAX_VALUE));
+        // Limits the parts of multipart bodies. Urlencoded bodies are parsed by ninjax-core's FormParser.
+        context.setMaxFormKeys(settings.maxFormFields());
         context.addFilter(new FilterHolder(new NinjaServletFilter()), "/*", null);
         server.setHandler(context);
 
@@ -119,7 +119,7 @@ public class NinjaJetty implements NinjaServer {
             String httpMethod = httpServletRequest.getMethod();
 
             try {
-                var request = new JettyServerRequest(httpServletRequest, settings.maxUploadBytes());
+                var request = new JettyServerRequest(httpServletRequest, settings);
                 writeResponse(httpServletResponse, ninjaRequestHandler.handle(request));
             } catch (Throwable t) {
                 ServerResponse errorResponse = NinjaJettyHelper.findHttpException(t)
