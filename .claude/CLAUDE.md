@@ -132,6 +132,14 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - Demo controllers don't catch exceptions: the server (`NinjaRequestHandler.errorResponse`) logs them and answers a
   generic 500, so no internals leak. Invalid input (e.g. a non-numeric id) is a 400, not a 500.
   Collaborators like `TodoTemplateService` are created in `TodoApplication` and passed in.
+- `mvn package` in the demo also builds `target/app.jar` (maven-shade-plugin, `java -jar`). It is written via
+  `<outputFile>`, so it is neither installed nor released: the demo is published to Maven Central with every
+  release, and its artifact stays the thin jar. `ServicesResourceTransformer` is required, Jetty and Flyway load
+  their parts via `META-INF/services`. The shade warnings about duplicate LICENSE/NOTICE/MANIFEST files and
+  `conf/logging.properties` (also shipped by `ninjax-core`) are expected: the project's own jar comes first, so the
+  demo's logging config wins. Smoke-test it on both servers after dependency upgrades.
+- The README's code snippets are not compiled. When changing them, check them against the real classes (the demo
+  is the reference), e.g. by pasting them into a throwaway test in the demo.
 - Logging: `slf4j-jdk14` routes SLF4J (Jetty, HikariCP, Flyway, JDBI) to java.util.logging, and
   `NinjaJavaLogging.initialize()` loads `conf/logging.properties`. One config for both servers, no Logback.
   Never add `jul-to-slf4j` next to `slf4j-jdk14`, as that creates a logging loop.
