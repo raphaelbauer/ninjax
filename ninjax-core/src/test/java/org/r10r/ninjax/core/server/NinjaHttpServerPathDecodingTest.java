@@ -106,6 +106,24 @@ class NinjaHttpServerPathDecodingTest {
     }
 
     @Test
+    void asset_withTheEtagOfTheLastResponse_returns304WithoutBody() throws Exception {
+        // given
+        String etag = get("/assets/hello.txt").headers().firstValue("ETag").orElseThrow();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/assets/hello.txt"))
+                .header("If-None-Match", etag)
+                .GET()
+                .build();
+
+        // when
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(304);
+        assertThat(response.body()).isEmpty();
+        assertThat(response.headers().firstValue("ETag")).hasValue(etag);
+    }
+
+    @Test
     void assetPath_withEncodedBackslashes_cannotReadFilesOutsideTheAssetsFolder() throws Exception {
         // when: "..\conf\application.conf", which used to return conf/application.conf with application.secret
         HttpResponse<String> response = get("/assets/..%5Cconf%5Capplication.conf");

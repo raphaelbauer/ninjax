@@ -73,6 +73,10 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `AssetsController` builds classpath resource names as strings and rejects `..`, `\` and NUL segments. Don't go
   back to `java.nio.file.Path`: on Unix `\` is no separator for `Path`, but the classloader of a directory classpath
   resolves `assets/..\conf` (after `\` -> `/`) to `conf/`, which leaked `application.secret` up to 0.7.0.
+- `AssetsController` reads the last modified time with `Files` for `file:` resources only. Don't use
+  `URLConnection.getLastModified()`: for `file:` URLs it opens a `FileInputStream` that nobody closes. On a directory
+  classpath, `getResource("/assets/sub")` returns a folder listing, in a JAR an empty entry (`ZipFile.getEntry` also
+  finds `assets/sub/`), so folders are answered with 404 (`AssetsController.isFolder`).
 - `Request.getRemoteAddress()` comes from `ServerRequest.remoteAddress()`. Jetty's `getRemoteAddr()` puts IPv6
   addresses in brackets, the JDK's `getHostAddress()` does not, so `JettyServerRequest` removes them. The builder
   default is `127.0.0.1`. `X-Forwarded-For` is deliberately not used (any client can send it).

@@ -719,6 +719,11 @@ Versions up to 0.7.0 could be tricked into serving any file of the classpath (e.
 `application.secret`) with an encoded backslash (`/assets/..%5Cconf%5Capplication.conf`) on the JDK server. Upgrade,
 and generate a new `application.secret` if your application was reachable with such a version.
 
+Browsers cache the files: every response has an `ETag` computed from the content and `Cache-Control: no-cache`. The
+browser asks on every use whether the file changed and gets a `304 Not Modified` without body if it didn't. When you
+edit a file during development (`exec:java`, `ninjax:run`, IDE), its ETag changes right away. File types the JDK
+doesn't know (`.mjs`, `.map`, `.webmanifest`, `.ico`, `.avif`, fonts) get the right `Content-Type` as well.
+
 An example usage can be seen below.
 
 ```java
