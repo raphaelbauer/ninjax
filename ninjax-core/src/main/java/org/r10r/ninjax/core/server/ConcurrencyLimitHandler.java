@@ -12,8 +12,6 @@ import java.util.concurrent.Semaphore;
  */
 final class ConcurrencyLimitHandler implements HttpHandler {
 
-    static final String SERVICE_UNAVAILABLE_TEXT = "Service unavailable. Too many requests right now, please try again.";
-
     private final Semaphore permits;
     private final HttpHandler delegate;
 
@@ -26,8 +24,8 @@ final class ConcurrencyLimitHandler implements HttpHandler {
     public void handle(HttpExchange exchange) throws IOException {
         if (!permits.tryAcquire()) {
             try (exchange) {
-                NinjaHttpServer.writeResponse(exchange, NinjaRequestHandler.textResponse(
-                        503, SERVICE_UNAVAILABLE_TEXT, exchange.getRequestMethod()));
+                NinjaHttpServer.writeResponse(exchange,
+                        NinjaRequestHandler.serviceUnavailableResponse(exchange.getRequestMethod()));
             }
             return;
         }

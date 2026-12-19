@@ -305,14 +305,15 @@ Things to keep in mind:
 #### HTTP server limits
 
 Both servers protect themselves with a few limits. The defaults are fine for most applications. Jetty uses
-`maxUploadBytes` and `maxFormFields`, the JDK server all of them:
+all of them except `maxInMemoryBytes` and the two timeouts:
 
 | Property | Default | Meaning |
 |---|---|---|
 | `ninja.http.maxUploadBytes` | `10485760` (10 MiB) | Max size of a request body. Bigger bodies get a 413. |
 | `ninja.http.maxInMemoryBytes` | `10485760` (10 MiB) | Max size of a single multipart text field (form fields are kept in memory). Bigger ones get a 413. Uploaded files always go to temp files. |
 | `ninja.http.maxFormFields` | `1000` | Max number of fields in a query string or urlencoded form, and max number of parts (fields and files) in a multipart form. More get a 413 (Jetty: 400 for multipart). Keeps one request from becoming millions of parameters or temp files. |
-| `ninja.http.maxConcurrentRequests` | `1000` | Max requests processed at the same time. Every request beyond that gets a 503 right away. |
+| `ninja.http.maxConcurrentRequests` | `1000` | Max requests processed at the same time. Every request beyond that gets a 503 right away. Both servers run each request on a virtual thread. |
+| `ninja.http.shutdownGraceSeconds` | `5` | When the server stops, running requests get up to this long to finish. An idle server stops right away. |
 | `ninja.http.maxRequestTimeSeconds` | `60` | Max time from the first byte of a request until its body is fully read. Stops slow clients (slowloris) from holding connections forever. `0` = no limit. |
 | `ninja.http.maxResponseTimeSeconds` | `300` | Max time from the fully read request until the response is fully written. This includes the time your controller needs. Stops clients that never read the response. `0` = no limit. |
 
@@ -515,7 +516,19 @@ var ninjaJdbiImpl = new NinjaJdbiImpl(ninjaDbHikariProvider.get());
 
 // Pass ninjaJdbiImpl to your repositories
 var taskRepository = new TaskRepository(ninjaJdbiImpl);
+
+// ... routes, then start the server ...
+
+// Ctrl+C / SIGTERM: stop the server first (it lets running requests finish), then close the pools
+Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(() -> {
+    server.stop();
+    ninjaDbHikariProvider.close();
+}));
 ```
+
+`NinjaDbHikariProvider` has no shutdown hook of its own. The JVM runs all shutdown hooks at the same time, so it
+would close the pools while the server is still finishing requests. `server.stop()` waits until the server is
+stopped, even if its own shutdown hook is already stopping it.
 
 **Repository Example (JDBI):**
 

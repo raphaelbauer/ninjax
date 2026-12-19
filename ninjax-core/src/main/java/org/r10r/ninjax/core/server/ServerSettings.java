@@ -3,8 +3,8 @@ package org.r10r.ninjax.core.server;
 import org.r10r.ninjax.core.properties.NinjaProperties;
 
 /**
- * The settings of the HTTP servers, read from NinjaProperties. NinjaHttpServer uses all of them, NinjaJetty only
- * port, maxUploadBytes and maxFormFields.
+ * The settings of the HTTP servers, read from NinjaProperties. NinjaHttpServer uses all of them, NinjaJetty all but
+ * maxInMemoryBytes and the two timeouts.
  *
  * @param port ninja.port (default 8080)
  * @param maxUploadBytes ninja.http.maxUploadBytes (default 10 MiB): max request body size, 413 beyond
@@ -20,6 +20,8 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
  *        request until its body is fully read. Protects against slow clients (slowloris). 0 = no limit.
  * @param maxResponseTimeSeconds ninja.http.maxResponseTimeSeconds (default 300): max time from the fully read
  *        request until the response is fully written (controller time included). 0 = no limit.
+ * @param shutdownGraceSeconds ninja.http.shutdownGraceSeconds (default 5): when the server stops, running requests
+ *        get up to this long to finish. Stopping an idle server does not wait.
  */
 public record ServerSettings(
         int port,
@@ -28,7 +30,8 @@ public record ServerSettings(
         int maxFormFields,
         int maxConcurrentRequests,
         long maxRequestTimeSeconds,
-        long maxResponseTimeSeconds) {
+        long maxResponseTimeSeconds,
+        long shutdownGraceSeconds) {
 
     private static final int DEFAULT_PORT = 8080;
     private static final long DEFAULT_LIMIT_BYTES = 10L * 1024L * 1024L; // 10 MiB
@@ -45,6 +48,9 @@ public record ServerSettings(
     private static final long DEFAULT_MAX_REQUEST_TIME_SECONDS = 60;
     private static final long DEFAULT_MAX_RESPONSE_TIME_SECONDS = 300;
 
+    // Enough for normal requests to finish, well below the 30 seconds Kubernetes waits before it kills a pod.
+    private static final long DEFAULT_SHUTDOWN_GRACE_SECONDS = 5;
+
     public static ServerSettings from(NinjaProperties ninjaProperties) {
         return new ServerSettings(
                 ninjaProperties.getInt("ninja.port").orElse(DEFAULT_PORT),
@@ -54,6 +60,8 @@ public record ServerSettings(
                 Math.max(1, ninjaProperties.getInt("ninja.http.maxConcurrentRequests")
                         .orElse(DEFAULT_MAX_CONCURRENT_REQUESTS)),
                 ninjaProperties.getLong("ninja.http.maxRequestTimeSeconds").orElse(DEFAULT_MAX_REQUEST_TIME_SECONDS),
-                ninjaProperties.getLong("ninja.http.maxResponseTimeSeconds").orElse(DEFAULT_MAX_RESPONSE_TIME_SECONDS));
+                ninjaProperties.getLong("ninja.http.maxResponseTimeSeconds").orElse(DEFAULT_MAX_RESPONSE_TIME_SECONDS),
+                Math.max(0, ninjaProperties.getLong("ninja.http.shutdownGraceSeconds")
+                        .orElse(DEFAULT_SHUTDOWN_GRACE_SECONDS)));
     }
 }

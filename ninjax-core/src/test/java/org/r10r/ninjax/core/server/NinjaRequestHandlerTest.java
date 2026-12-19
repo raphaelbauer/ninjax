@@ -29,6 +29,29 @@ class NinjaRequestHandlerTest {
     private final Router router = new Router();
 
     @Test
+    void isClientAbort_isTrueOnlyForIoExceptionsAfterTheResponseStarted() {
+        // a client that went away while the body was written
+        assertThat(NinjaRequestHandler.isClientAbort(new IOException("Broken pipe"), true)).isTrue();
+        // nothing was sent yet: the client still gets an error response
+        assertThat(NinjaRequestHandler.isClientAbort(new IOException("Broken pipe"), false)).isFalse();
+        // a bug in a renderer stays an error
+        assertThat(NinjaRequestHandler.isClientAbort(new IllegalStateException("bug"), true)).isFalse();
+    }
+
+    @Test
+    void serviceUnavailableResponse_is503_withoutBodyForHead() {
+        // when
+        ServerResponse get = NinjaRequestHandler.serviceUnavailableResponse("GET");
+        ServerResponse head = NinjaRequestHandler.serviceUnavailableResponse("HEAD");
+
+        // then
+        assertThat(get.status()).isEqualTo(503);
+        assertThat(get.body()).isPresent();
+        assertThat(head.status()).isEqualTo(503);
+        assertThat(head.body()).isEmpty();
+    }
+
+    @Test
     void handle_unknownRoute_returns404_withoutReadingTheBody() throws Exception {
         // given a request whose body must not be read
         ServerRequest request = new FakeServerRequest("GET", "/unknown") {

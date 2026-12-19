@@ -14,7 +14,7 @@ class ServerSettingsTest {
         ServerSettings settings = ServerSettings.from(new NinjaProperties(Map.of()));
 
         // then
-        assertThat(settings).isEqualTo(new ServerSettings(8080, 10485760, 10485760, 1000, 1000, 60, 300));
+        assertThat(settings).isEqualTo(new ServerSettings(8080, 10485760, 10485760, 1000, 1000, 60, 300, 5));
     }
 
     @Test
@@ -27,13 +27,14 @@ class ServerSettingsTest {
                 "ninja.http.maxFormFields", "20",
                 "ninja.http.maxConcurrentRequests", "7",
                 "ninja.http.maxRequestTimeSeconds", "0",
-                "ninja.http.maxResponseTimeSeconds", "30"));
+                "ninja.http.maxResponseTimeSeconds", "30",
+                "ninja.http.shutdownGraceSeconds", "12"));
 
         // when
         ServerSettings settings = ServerSettings.from(ninjaProperties);
 
         // then
-        assertThat(settings).isEqualTo(new ServerSettings(9000, 100, 50, 20, 7, 0, 30));
+        assertThat(settings).isEqualTo(new ServerSettings(9000, 100, 50, 20, 7, 0, 30, 12));
     }
 
     @Test
@@ -44,5 +45,15 @@ class ServerSettingsTest {
 
         // then a server that rejects every request would be useless
         assertThat(settings.maxConcurrentRequests()).isEqualTo(1);
+    }
+
+    @Test
+    void from_negativeShutdownGrace_isZero() {
+        // when
+        ServerSettings settings = ServerSettings.from(new NinjaProperties(Map.of(
+                "ninja.http.shutdownGraceSeconds", "-1")));
+
+        // then
+        assertThat(settings.shutdownGraceSeconds()).isEqualTo(0);
     }
 }

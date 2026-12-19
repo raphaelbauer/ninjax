@@ -104,6 +104,14 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   The JDK default for `maxReqTime`/`maxRspTime` is "no limit". Tests that depend on these settings run in a child JVM
   (see `SlowClientTimeoutCheck` started by `NinjaHttpServerLimitsTest`).
 
+- An IOException after the response started is a client abort (`NinjaRequestHandler.isClientAbort`): logged at
+  FINE, no error response. Before, every aborted download logged a SEVERE stack trace.
+- `stop()` of both servers waits if another thread (the shutdown hook) is already stopping, so "stop the server,
+  then close the pools" is safe. Library components must not register their own shutdown hooks: the JVM runs all
+  hooks at the same time. Jetty needs a `GracefulHandler` around the context to let running requests finish.
+- Jetty runs requests on virtual threads (`QueuedThreadPool.setVirtualThreadsExecutor`) and applies
+  `maxConcurrentRequests` with a semaphore in `NinjaServletFilter`, like `ConcurrencyLimitHandler` on the JDK server.
+
 ## Demo application
 - There is a single demo module, `ninjax-demo-todo`. `TodoApplication` picks the server with the property
   `ninja.server` (`jdk` = `NinjaHttpServer`, default; `jetty` = `NinjaJetty`), e.g. `mvn exec:java -Dninja.server=jetty`.

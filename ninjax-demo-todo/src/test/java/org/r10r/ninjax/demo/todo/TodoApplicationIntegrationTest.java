@@ -53,7 +53,7 @@ class TodoApplicationIntegrationTest {
 
     @AfterAll
     static void stopApplications() {
-        APPLICATION_BY_SERVER.values().forEach(application -> application.server.stop());
+        APPLICATION_BY_SERVER.values().forEach(TodoApplication::stop);
     }
 
     @BeforeEach

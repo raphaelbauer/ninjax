@@ -28,7 +28,15 @@ import org.r10r.ninjax.db.jdbc.NinjaDatasourcesProperties;
 
 /**
  * Creates one HikariCP connection pool per configured datasource. The pools are created once, in the
- * constructor, and closed by close() or when the JVM shuts down.
+ * constructor, and closed by close().
+ *
+ * Close the pools only after the server stopped, otherwise requests that are still running lose their database:
+ * <pre>
+ * server.stop();             // waits for running requests
+ * hikariProvider.close();
+ * </pre>
+ * There is deliberately no shutdown hook in here: the JVM runs all shutdown hooks at the same time, so a hook of
+ * its own would close the pools while the server is still finishing requests.
  *
  * Properties starting with "hikari." are handed to HikariCP, e.g.
  * application.datasource.default.hikari.maximumPoolSize=10
@@ -58,8 +66,6 @@ public class NinjaDbHikariProvider implements AutoCloseable {
 
         this.pools = List.copyOf(createdPools);
         this.ninjaDatasources = new NinjaDatasources(datasources);
-
-        Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(this::close));
     }
 
     /**
