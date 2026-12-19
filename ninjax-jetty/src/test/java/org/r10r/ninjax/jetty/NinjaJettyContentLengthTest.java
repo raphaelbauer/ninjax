@@ -36,7 +36,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
 class NinjaJettyContentLengthTest {
 
     private static NinjaJetty server;
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private static final HttpClient httpClient = HttpClient.newHttpClient();
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -61,6 +61,8 @@ class NinjaJettyContentLengthTest {
 
     @AfterAll
     static void stopServer() {
+        // close the client first: Jetty waits up to 1 s for idle keep-alive connections when it stops
+        httpClient.close();
         server.stop();
     }
 

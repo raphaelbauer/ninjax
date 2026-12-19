@@ -961,6 +961,13 @@ In production, set the port, `application.secret` and the database credentials w
 in [Configuration properties in production](#configuration-properties-in-production).
 
 ## Contributing
+### Building
+
+    ./mvnw clean install
+
+The modules build in parallel (`-T 1C` in `.mvn/maven.config`). Add `-T 1` for a serial build, whose log is easier
+to read.
+
 ### Deployment to Maven Central
 
     # Make sure gpg is set up properly

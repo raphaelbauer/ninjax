@@ -46,6 +46,8 @@ class NinjaJettyLimitsTest {
 
     @AfterEach
     void stopServer() {
+        // close the client first: Jetty waits up to 1 s for idle keep-alive connections when it stops
+        httpClient.close();
         if (server != null) {
             server.stop();
         }

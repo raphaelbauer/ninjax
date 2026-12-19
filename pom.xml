@@ -236,8 +236,9 @@
                     <configuration>
                         <!-- Use Git -->
                         <scmCommentPrefix>[maven-release-plugin] </scmCommentPrefix>
-                        <!-- Deploy with the "release" profile active so signing+central kick in -->
-                        <arguments>-Prelease</arguments>
+                        <!-- Deploy with the "release" profile active so signing+central kick in.
+                             -T 1: the release builds one module after another (.mvn/maven.config sets -T 1C). -->
+                        <arguments>-Prelease -T 1</arguments>
                         <!-- Optional: disable auto versioning of submodules (default is true) -->
                         <autoVersionSubmodules>true</autoVersionSubmodules>
                         <!-- Use the standard release goals -->

@@ -13,6 +13,8 @@ NinjaX is a modern, full-stack Java 25 web framework emphasizing simplicity, per
 ## Build and Test Commands
 
 ### Maven Commands
+Modules build in parallel: `.mvn/maven.config` sets `-T 1C`. Add `-T 1` for a serial build with readable logs.
+
 ```bash
 # Full build with all tests
 mvn clean install
@@ -32,8 +34,8 @@ mvn test -Dtest=ClassName#methodName
 # Build JARs without running tests
 mvn package -DskipTests
 
-# Deploy to Maven Central (requires release profile)
-mvn deploy -Prelease
+# Deploy to Maven Central (requires release profile, serial build)
+mvn deploy -Prelease -T 1
 ```
 
 ### Running the Demo Application

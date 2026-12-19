@@ -48,6 +48,13 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `junit:junit:4.x` shows up on the test classpath only transitively via Google Truth. That is expected.
 
 ## Building and testing
+- `.mvn/maven.config` sets `-T 1C`: modules build in parallel (one thread per CPU core), which halves the build
+  time. Compiling takes ~2 s, the rest is tests. A `-T 1` on the command line overrides it (serial build with
+  readable logs). The release runs with `-T 1` (`<arguments>` of the maven-release-plugin in the root pom).
+  Parallel test JVMs (`-DforkCount=1C`) were tried: not faster on top of `-T 1C`, and timing-sensitive server tests
+  (`NinjaHttpServerLifecycleTest`) got flaky under that load.
+- To find slow tests, sort the `Time elapsed` of the surefire output. A test class that takes much longer than the
+  sum of its tests loses the time in `@BeforeAll`/`@AfterAll` (starting/stopping servers).
 - The IDE's Java language server (VS Code / Eclipse JDT) compiles into the same `target/classes` as Maven. After
   switching branches, Maven's incremental build can then run stale or broken class files ("Unresolved compilation
   problem" at runtime). Use `./mvnw clean test` after switching branches, or build in a git worktree outside the
@@ -58,11 +65,16 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   `server.port()` and call `server.stop()` in `@AfterAll`. The constructors return once the server accepts requests,
   so no thread and no port polling is needed. To check that a HEAD response has no body, read the response with a
   raw `Socket`: `java.net.http.HttpClient` hides it.
+- Close the test's `HttpClient` before `NinjaJetty.stop()`. Jetty waits up to 1 s for idle keep-alive connections
+  when it stops (`AbstractConnector.shutdownIdleTimeout`), so an open client costs a second per server stop. The
+  JDK HttpServer does not wait.
 - `exec:java` and `ninjax:run` in `ninjax-demo-todo` use the framework modules from `~/.m2`. Run
   `./mvnw install -DskipTests` in the root first, or the demo runs stale snapshots (e.g. a 500 because an old
   `ninjax-template` jar still needs the removed Guava).
 - `ChangeWatcherTest` (ninjax-maven-plugin) uses the real file system. The JDK's WatchService on macOS polls every
-  ~2 seconds, so these tests take ~8 s there (fast on Linux).
+  ~2 seconds, so each test takes ~2.5 s there (fast on Linux). The tests run concurrently
+  (`@Execution(CONCURRENT)`, enabled in the module's `src/test/resources/junit-platform.properties`), so the class
+  takes ~2.5 s instead of ~8 s.
 - **java.net.http.HttpClient** silently retries a GET once when the server closes the connection without a response.
   Use POST in tests that expect such a failure.
 

@@ -24,12 +24,16 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 /**
- * Uses the real file system. On macOS the JDK polls for changes every 2 seconds, so these tests take a few seconds
- * there.
+ * Uses the real file system. On macOS the JDK polls for changes every 2 seconds, so each test takes a few seconds
+ * there. The tests run at the same time (each has its own temp directory), so the class takes only as long as one.
+ * Parallel execution is enabled in src/test/resources/junit-platform.properties.
  */
 @Timeout(60)
+@Execution(ExecutionMode.CONCURRENT)
 class ChangeWatcherTest {
 
     @TempDir

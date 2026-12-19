@@ -39,7 +39,7 @@ class NinjaJettyUploadLimitTest {
     private static final String BOUNDARY = "boundary123";
 
     private static NinjaJetty server;
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private static final HttpClient httpClient = HttpClient.newHttpClient();
 
     @BeforeAll
     static void startJetty() throws Exception {
@@ -63,6 +63,8 @@ class NinjaJettyUploadLimitTest {
 
     @AfterAll
     static void stopServer() {
+        // close the client first: Jetty waits up to 1 s for idle keep-alive connections when it stops
+        httpClient.close();
         server.stop();
     }
 
