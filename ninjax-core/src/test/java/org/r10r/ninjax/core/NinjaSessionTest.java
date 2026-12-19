@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import static com.google.common.truth.Truth.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NinjaSessionTest {
 
@@ -68,5 +69,17 @@ class NinjaSessionTest {
         NinjaSession session = new NinjaSession(Map.of("a", "b"));
         NinjaSession removed = session.removeValue("not-present");
         assertThat(removed).isEqualTo(session); // Should be equal, nothing to remove
+    }
+
+    @Test
+    void reservedKeys_areRejected() {
+        // when
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> new NinjaSession().withValue("exp", "4102444800"));
+
+        // then
+        assertThat(exception).hasMessageThat().contains("'exp' is reserved");
+        assertThrows(IllegalArgumentException.class, () -> new NinjaSession(Map.of("iat", "1")));
+        assertThrows(IllegalArgumentException.class, () -> new NinjaSession(Map.of("nbf", "1")));
     }
 }

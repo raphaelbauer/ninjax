@@ -335,7 +335,7 @@ Application configuration lives in `conf/application.conf` on the classpath (pro
 - `ninja.http.maxConcurrentRequests` - Max requests processed at once, 503 beyond (default: 1000)
 - `ninja.http.maxRequestTimeSeconds` - Max time to receive a request incl. body, 0 = no limit (default: 60)
 - `ninja.http.maxResponseTimeSeconds` - Max time from received request to written response, 0 = no limit (default: 300)
-- `application.session.expire_time_in_seconds` - Session expiration
+- `application.session.expire_time_in_seconds` - Session lifetime, sliding: renewed whenever the session is sent again (default: 2592000 = 30 days)
 - `application.session.cookie.secure` - Secure flag for session cookie
 - `application.session.cookie.same_site` - SameSite attribute for session cookie: Strict|Lax|None, case-insensitive (default: Lax). Invalid values and `None` without `secure=true` fail at startup
 
