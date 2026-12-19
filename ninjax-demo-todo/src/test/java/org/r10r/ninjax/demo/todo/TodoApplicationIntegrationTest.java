@@ -5,6 +5,7 @@ import static com.google.common.truth.Truth.assertThat;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,13 +13,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.r10r.ninjax.test.HttpTestClient;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -32,37 +26,39 @@ import java.util.UUID;
  */
 class TodoApplicationIntegrationTest {
 
-    private static final Map<String, Integer> PORT_BY_SERVER = new HashMap<>();
+    private static final Map<String, TodoApplication> APPLICATION_BY_SERVER = new HashMap<>();
 
     private final ObjectMapper objectMapper = new JsonMapper();
 
     @BeforeAll
-    static void startApplications() throws Exception {
+    static void startApplications() {
         startApplication("jdk");
         startApplication("jetty");
     }
 
-    private static void startApplication(String server) throws Exception {
+    private static void startApplication(String server) {
         // TodoApplication reads its configuration from system properties when it starts.
-        // Each server gets its own port and its own database.
-        int port = findAvailablePort(1000);
+        // Each server gets its own free port and its own database.
         System.setProperty("ninja.server", server);
-        System.setProperty("ninja.port", String.valueOf(port));
+        System.setProperty("ninja.port", "0");
         System.setProperty("application.datasource.default.url", "jdbc:h2:./target/test-db-" + UUID.randomUUID());
+        try {
+            APPLICATION_BY_SERVER.put(server, new TodoApplication());
+        } finally {
+            System.clearProperty("ninja.server");
+            System.clearProperty("ninja.port");
+            System.clearProperty("application.datasource.default.url");
+        }
+    }
 
-        // The server blocks the thread that starts it, so start it in a background thread
-        Thread serverThread = new Thread(TodoApplication::new);
-        serverThread.setDaemon(true);
-        serverThread.start();
-
-        // Wait before starting the next server, so it does not see these system properties
-        waitForServer("http://localhost:" + port);
-        PORT_BY_SERVER.put(server, port);
+    @AfterAll
+    static void stopApplications() {
+        APPLICATION_BY_SERVER.values().forEach(application -> application.server.stop());
     }
 
     @BeforeEach
     void clearAllTasks() throws IOException {
-        for (String server : PORT_BY_SERVER.keySet()) {
+        for (String server : APPLICATION_BY_SERVER.keySet()) {
             HttpTestClient client = clientFor(server);
             HttpTestClient.HttpTestResponse response = client.get("/tasks.json");
             if (response.statusCode() == 200) {
@@ -80,7 +76,7 @@ class TodoApplicationIntegrationTest {
     }
 
     private static HttpTestClient clientFor(String server) {
-        return HttpTestClient.localhost(PORT_BY_SERVER.get(server));
+        return HttpTestClient.localhost(APPLICATION_BY_SERVER.get(server).server.port());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -286,60 +282,4 @@ class TodoApplicationIntegrationTest {
         assertThat(tasksAfterDelete.get(0).get("title").asString()).isEqualTo("Task 3");
         assertThat(tasksAfterDelete.get(1).get("title").asString()).isEqualTo("Task 1");
     }
-
-    private static void waitForServer(String url) throws InterruptedException {
-        
-        Duration timeout = Duration.ofSeconds(2);
-        Duration pollInterval = Duration.ofMillis(100);
-        
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(500))
-                .build();
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .GET()
-                .timeout(Duration.ofMillis(500))
-                .build();
-
-        long deadline = System.nanoTime() + timeout.toNanos();
-
-        while (System.nanoTime() < deadline) {
-            try {
-                HttpResponse<Void> response
-                        = client.send(request, HttpResponse.BodyHandlers.discarding());
-
-                // Adjust condition if you need a specific status (e.g., 200 only)
-                if (response.statusCode() >= 200 && response.statusCode() < 500) {
-                    return; // server is responding
-                }
-            } catch (Exception ignored) {
-                // server not yet up or connection failed
-            }
-
-            Thread.sleep(pollInterval.toMillis());
-        }
-
-        throw new RuntimeException("Server did not start within " + timeout.toMillis() + " ms");
-    }
-
-    private static int findAvailablePort(int minPort) throws IOException {
-        // Bind to port 0 (let OS choose any free port), ensure it's >= minPort
-        // If the chosen port is < minPort (very unlikely for 0), retry.
-        int attempts = 0;
-        while (true) {
-            attempts++;
-            if (attempts > 50) {
-                throw new IOException("Unable to find available port >= " + minPort);
-            }
-            try (ServerSocket socket
-                    = new ServerSocket(0, 0, InetAddress.getByName("127.0.0.1"))) {
-                int port = socket.getLocalPort();
-                if (port >= minPort) {
-                    return port;
-                }
-            }
-        }
-    }
-
 }

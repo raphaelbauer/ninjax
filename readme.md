@@ -143,6 +143,16 @@ cd ninjax-demo-todo
 The switch is a few lines in `TodoApplication`. In your own application simply create the server you want:
 `new NinjaHttpServer(router, ninjaProperties)` or `new NinjaJetty(router, ninjaProperties)`.
 
+Both constructors start the server and return as soon as it accepts requests. The server keeps running (and the
+JVM alive) until you stop it or the JVM shuts down (Ctrl+C, SIGTERM). Both servers implement `NinjaServer`:
+
+```java
+NinjaServer server = new NinjaHttpServer(router, ninjaProperties);
+server.port();  // the port it listens on. With ninja.port=0 the OS picks a free port (handy in tests)
+server.join();  // blocks until the server is stopped
+server.stop();  // stops it (also via try-with-resources)
+```
+
 ## Basic concepts
 
 ### A Hello World Example

@@ -5,14 +5,12 @@ import static com.google.common.truth.Truth.assertThat;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.InetSocketAddress;
-import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,7 +25,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
 class NinjaHttpServerHeadRequestTest {
 
     private static final AtomicBoolean bodyWasRendered = new AtomicBoolean(false);
-    private static int port;
+    private static NinjaHttpServer server;
 
     @BeforeAll
     static void startServer() throws Exception {
@@ -45,17 +43,15 @@ class NinjaHttpServerHeadRequestTest {
                 })
                 .build());
 
-        port = findFreePort();
-        NinjaProperties ninjaProperties = propertiesWith(Map.of(
-                "ninja.port", String.valueOf(port),
+        NinjaProperties ninjaProperties = new NinjaProperties(Map.of(
+                "ninja.port", "0", // the operating system picks a free port
                 "application.secret", Base64.getEncoder().encodeToString(new byte[32])));
+        server = new NinjaHttpServer(router, ninjaProperties);
+    }
 
-        // The constructor blocks until the server stops, so it runs in a daemon thread.
-        Thread serverThread = new Thread(() -> new NinjaHttpServer(router, ninjaProperties));
-        serverThread.setDaemon(true);
-        serverThread.start();
-
-        waitUntilListening(port);
+    @AfterAll
+    static void stopServer() {
+        server.stop();
     }
 
     @BeforeEach
@@ -102,17 +98,8 @@ class NinjaHttpServerHeadRequestTest {
         assertThat(bodyWasRendered.get()).isTrue();
     }
 
-    private static NinjaProperties propertiesWith(Map<String, String> properties) {
-        return new NinjaProperties() {
-            @Override
-            public Optional<String> get(String propertyName) {
-                return Optional.ofNullable(properties.get(propertyName));
-            }
-        };
-    }
-
     private static String sendRawRequest(String method, String path) throws IOException {
-        try (Socket socket = new Socket("localhost", port)) {
+        try (Socket socket = new Socket("localhost", server.port())) {
             socket.setSoTimeout(5000);
             OutputStream out = socket.getOutputStream();
             out.write((method + " " + path + " HTTP/1.1\r\n"
@@ -131,24 +118,5 @@ class NinjaHttpServerHeadRequestTest {
         int endOfHeaders = rawResponse.indexOf("\r\n\r\n");
         assertThat(endOfHeaders).isAtLeast(0);
         return rawResponse.substring(endOfHeaders + 4);
-    }
-
-    private static int findFreePort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
-    }
-
-    private static void waitUntilListening(int port) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 5000;
-        while (System.currentTimeMillis() < deadline) {
-            try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress("localhost", port), 200);
-                return;
-            } catch (IOException notYetListening) {
-                Thread.sleep(50);
-            }
-        }
-        throw new IllegalStateException("Server did not start on port " + port);
     }
 }

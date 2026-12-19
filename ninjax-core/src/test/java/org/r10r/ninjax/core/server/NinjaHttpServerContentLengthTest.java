@@ -3,35 +3,30 @@ package org.r10r.ninjax.core.server;
 import static com.google.common.truth.Truth.assertThat;
 
 import java.io.IOException;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Result;
 import org.r10r.ninjax.core.Router;
 import org.r10r.ninjax.core.properties.NinjaProperties;
 
-
 /**
  * Starts a real NinjaHttpServer, because only the server decides between Content-Length and chunked encoding.
  */
 class NinjaHttpServerContentLengthTest {
 
-    private static int port;
+    private static NinjaHttpServer server;
     private final HttpClient httpClient = HttpClient.newHttpClient();
 
     @BeforeAll
     static void startServer() throws Exception {
-        try (ServerSocket socket = new ServerSocket(0)) {
-            port = socket.getLocalPort();
-        }
         var properties = new NinjaProperties(Map.of(
-                "ninja.port", String.valueOf(port),
+                "ninja.port", "0", // the operating system picks a free port
                 "application.secret", "RHwx0fWz73AlJx1fulfkrYKL5Yo7t8F1H8xUajByE28="));
 
         var router = new Router();
@@ -46,20 +41,12 @@ class NinjaHttpServerContentLengthTest {
                     }
                 })
                 .build());
+        server = new NinjaHttpServer(router, properties);
+    }
 
-        // The server blocks in its constructor until it is stopped.
-        Thread serverThread = new Thread(() -> new NinjaHttpServer(router, properties));
-        serverThread.setDaemon(true);
-        serverThread.start();
-
-        for (int i = 0; i < 100; i++) {
-            try (Socket ignored = new Socket("localhost", port)) {
-                return;
-            } catch (IOException notYetStarted) {
-                Thread.sleep(50);
-            }
-        }
-        throw new IllegalStateException("Server did not start on port " + port);
+    @AfterAll
+    static void stopServer() {
+        server.stop();
     }
 
     @Test
@@ -94,7 +81,7 @@ class NinjaHttpServerContentLengthTest {
     }
 
     private HttpResponse<String> get(String path) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).GET().build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + path)).GET().build();
         return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
     }
 }

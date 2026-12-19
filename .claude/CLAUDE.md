@@ -21,8 +21,8 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - **ninjax-maven-plugin** deliberately compiles against the Maven **3.9.x** API (`maven-plugin-api`/`maven-core`,
   latest 3.9.x patch) and declares `requiredMavenVersion` 3.9.6, so users on Maven 3.9 can still run it. Don't bump
   those two to 3.10 together with the wrapper.
-- `exec-maven-plugin` 3.7+ needs Maven 3.9+ and runs `exec:java` in a non-daemon thread it waits for (fine for the
-  blocking server constructors).
+- `exec-maven-plugin` 3.7+ needs Maven 3.9+ and runs `exec:java` in a non-daemon thread it waits for (the demo's
+  static `main` blocks in `server.join()`).
 - Check JDK GA status via `https://api.adoptium.net/v3/info/available_releases`.
 - Check the build log afterwards for new deprecation notes and compare the test count with the previous build.
 - Verify the release profile without signing: `./mvnw -Prelease -Dgpg.skip -DskipTests package`. It logs many javadoc
@@ -51,8 +51,9 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   IDE workspace.
 - `git stash` is shared between all worktrees of the repository. Prefer a temporary patch (`git diff > file`) or
   WIP commit when checking that a test fails without a fix.
-- Tests that start a real server (`NinjaHttpServer`, `NinjaJetty`) run it in a daemon thread on a free port, because
-  both constructors block until the server stops. To check that a HEAD response has no body, read the response with a
+- Tests that start a real server (`NinjaHttpServer`, `NinjaJetty`) create it with `ninja.port=0`, talk to
+  `server.port()` and call `server.stop()` in `@AfterAll`. The constructors return once the server accepts requests,
+  so no thread and no port polling is needed. To check that a HEAD response has no body, read the response with a
   raw `Socket`: `java.net.http.HttpClient` hides it.
 - **java.net.http.HttpClient** silently retries a GET once when the server closes the connection without a response.
   Use POST in tests that expect such a failure.
@@ -94,10 +95,12 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - There is a single demo module, `ninjax-demo-todo`. `TodoApplication` picks the server with the property
   `ninja.server` (`jdk` = `NinjaHttpServer`, default; `jetty` = `NinjaJetty`), e.g. `mvn exec:java -Dninja.server=jetty`.
   With `ninjax:run` (forks a JVM) the property must reach the forked JVM: `-Dninja.jvmArgs=-Dninja.server=jetty`.
-- Both server constructors block until the server stops, so tests start the app in a daemon thread and poll the port.
-- `TodoApplicationIntegrationTest` starts the app once per server (own port and H2 database each) and runs every
-  test against both via `@ParameterizedTest`. Start one server, wait until it answers, then set the system
-  properties for the next one, because `NinjaProperties` reads system properties when the app starts.
+- The server constructors return once the server accepts requests (`NinjaServer`), so `new TodoApplication()` is a
+  running app with `server.port()`/`server.stop()`. `TodoApplication.main` is static and blocks in `server.join()`.
+  Don't use an instance `main()` there: the launcher would create one app (starting a server) before calling it.
+- `TodoApplicationIntegrationTest` starts the app once per server (free port and own H2 database each) and runs every
+  test against both via `@ParameterizedTest`. It sets the system properties, creates the app (`NinjaProperties`
+  reads them in the constructor) and clears them again.
 - Logging: `slf4j-jdk14` routes SLF4J (Jetty, HikariCP, Flyway, JDBI) to java.util.logging, and
   `NinjaJavaLogging.initialize()` loads `conf/logging.properties`. One config for both servers, no Logback.
   Never add `jul-to-slf4j` next to `slf4j-jdk14`, as that creates a logging loop.
