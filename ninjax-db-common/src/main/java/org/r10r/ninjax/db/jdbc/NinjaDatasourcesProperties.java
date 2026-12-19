@@ -2,17 +2,13 @@ package org.r10r.ninjax.db.jdbc;
 
 import java.util.List;
 
+/**
+ * The configuration of all datasources, see {@link NinjaDatasourcePropertiesExtractor}.
+ */
+public record NinjaDatasourcesProperties(List<NinjaDatasourceProperties> datasources) {
 
-public class NinjaDatasourcesProperties {
-
-    private final List<NinjaDatasourceProperties> ninjaDatasourceConfigs;
-
-    public NinjaDatasourcesProperties(List<NinjaDatasourceProperties> datasources) {
-        this.ninjaDatasourceConfigs = List.copyOf(datasources);
+    public NinjaDatasourcesProperties {
+        datasources = List.copyOf(datasources);
     }
 
-    public List<NinjaDatasourceProperties> getDatasources() {
-        return ninjaDatasourceConfigs;
-    }
-    
 }

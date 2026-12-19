@@ -13,12 +13,14 @@ nbactions.xml
 nb-configuration.xml
 nbproject
 
-# when developing it is cool linking
-# the ninja framework in the main demo application
-# but - we don't want that link in git
-ninja-demo-application/src/main/java/ninja
-ninja-demo-application/src/main/java/ninjaModuleDemo
-
 #maven-shade-plugin auto-generated files
 dependency-reduced-pom.xml
 
+# Eclipse/VS Code annotation processing and settings
+.factorypath
+.vscode
+
+# Logs and H2 databases created when running the demo or tests
+*.log
+*.mv.db
+*.trace.db

@@ -19,6 +19,10 @@ public class NinjaSessionConverter {
     private static final Logger logger = Logger.getLogger(NinjaSessionConverter.class.getName());
 
     public static final String NINJA_SESSION_COOKIE_NAME = "NINJA_SESSION";
+    /**
+     * The property with the Base64 encoded key that signs the session, e.g. created with 'mvn ninjax:generateSecret'.
+     */
+    public static final String APPLICATION_SECRET_KEY = "application.secret";
     private static final String NINJA_SESSION_PATH = "/";
     private static final int BROWSER_SESSION_COOKIE_MAX_AGE = -1;
     private static final String SESSION_COOKIE_SAME_SITE_KEY = "application.session.cookie.same_site";
@@ -34,8 +38,8 @@ public class NinjaSessionConverter {
     
     public NinjaSessionConverter(NinjaProperties ninjaProperties) {
         
-        String encodedSecret = ninjaProperties.get(NinjaConstants.NINJA_APPLICATION_SECRET_KEY).orElseThrow(() -> {
-            return new RuntimeException(String.format("Missing key '%s' in 'conf/application.conf'. Can't start without a secret. Please create the secret using e.g. 'mvn ninjax:generateSecret'.", NinjaConstants.NINJA_APPLICATION_SECRET_KEY));
+        String encodedSecret = ninjaProperties.get(APPLICATION_SECRET_KEY).orElseThrow(() -> {
+            return new RuntimeException(String.format("Missing key '%s' in 'conf/application.conf'. Can't start without a secret. Please create the secret using e.g. 'mvn ninjax:generateSecret'.", APPLICATION_SECRET_KEY));
         });
 
         byte[] decodedKey = Base64.getDecoder().decode(encodedSecret);
@@ -47,7 +51,7 @@ public class NinjaSessionConverter {
         if (decodedKey.length < MINIMUM_SECRET_LENGTH_IN_BYTES) {
             throw new RuntimeException(String.format(
                     "The secret '%s' in 'conf/application.conf' is too weak. HS256 requires at least %d bytes (256 bits) after Base64-decoding, but the configured secret decodes to %d bytes. Please generate a strong secret using 'mvn ninjax:generateSecret'.",
-                    NinjaConstants.NINJA_APPLICATION_SECRET_KEY, MINIMUM_SECRET_LENGTH_IN_BYTES, decodedKey.length));
+                    APPLICATION_SECRET_KEY, MINIMUM_SECRET_LENGTH_IN_BYTES, decodedKey.length));
         }
 
         this.secretKeyForSessionSigning = new SecretKeySpec(decodedKey, 0, decodedKey.length, "HmacSHA256");

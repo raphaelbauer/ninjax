@@ -27,7 +27,7 @@ public class NinjaHtmlTemplateTool {
     public static String replacePlaceholders(String templateString, Map<String, ?> params) {
 
         Matcher matcher = PLACEHOLDER_PATTERN.matcher(templateString);
-        StringBuffer sb = new StringBuffer();
+        StringBuilder sb = new StringBuilder();
 
         while (matcher.find()) {
             String key = matcher.group(1);
@@ -48,7 +48,7 @@ public class NinjaHtmlTemplateTool {
         return sb.toString();
     }
     
-    protected static String renderRawHtmlOrString(Object rawHtmlOrString) {
+    static String renderRawHtmlOrString(Object rawHtmlOrString) {
         return switch (rawHtmlOrString) {
             case NinjaHtmlTemplate ninjaHtmlTemplate -> ninjaHtmlTemplate.toString();
             case Html html -> html.rawHtml();

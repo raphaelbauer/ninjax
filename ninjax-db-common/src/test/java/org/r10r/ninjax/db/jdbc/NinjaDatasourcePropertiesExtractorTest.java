@@ -12,7 +12,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
 class NinjaDatasourcePropertiesExtractorTest {
 
     private static List<NinjaDatasourceProperties> extract(Map<String, String> properties) {
-        return new NinjaDatasourcePropertiesExtractor(new NinjaProperties(properties)).get().getDatasources();
+        return new NinjaDatasourcePropertiesExtractor(new NinjaProperties(properties)).get().datasources();
     }
 
     @Test
@@ -31,13 +31,13 @@ class NinjaDatasourcePropertiesExtractorTest {
         // then
         assertThat(datasources).hasSize(1);
         NinjaDatasourceProperties datasource = datasources.getFirst();
-        assertThat(datasource.getName()).isEqualTo("default");
-        assertThat(datasource.getJdbcUrl()).isEqualTo("jdbc:h2:mem:test");
-        assertThat(datasource.getUsername()).isEqualTo("sa");
-        assertThat(datasource.getPassword()).isEqualTo("secret");
-        assertThat(datasource.getDriver()).isEqualTo(Optional.of("org.h2.Driver"));
-        assertThat(datasource.getMigrationConguration()).isEqualTo(Optional.empty());
-        assertThat(datasource.getProperties()).containsEntry("hikari.maximumPoolSize", "5");
+        assertThat(datasource.name()).isEqualTo("default");
+        assertThat(datasource.jdbcUrl()).isEqualTo("jdbc:h2:mem:test");
+        assertThat(datasource.username()).isEqualTo("sa");
+        assertThat(datasource.password()).isEqualTo("secret");
+        assertThat(datasource.driver()).isEqualTo(Optional.of("org.h2.Driver"));
+        assertThat(datasource.migrationConfiguration()).isEqualTo(Optional.empty());
+        assertThat(datasource.properties()).containsEntry("hikari.maximumPoolSize", "5");
     }
 
     @Test
@@ -53,7 +53,7 @@ class NinjaDatasourcePropertiesExtractorTest {
 
         // then
         assertThat(datasources).hasSize(1);
-        assertThat(datasources.getFirst().getName()).isEqualTo("myurldb");
+        assertThat(datasources.getFirst().name()).isEqualTo("myurldb");
     }
 
     @Test
@@ -72,11 +72,11 @@ class NinjaDatasourcePropertiesExtractorTest {
         List<NinjaDatasourceProperties> datasources = extract(properties);
 
         // then datasources come sorted by name, and db has none of the db2 properties
-        assertThat(datasources.stream().map(NinjaDatasourceProperties::getName).toList())
+        assertThat(datasources.stream().map(NinjaDatasourceProperties::name).toList())
                 .containsExactly("db", "db2").inOrder();
-        assertThat(datasources.get(0).getProperties()).containsExactly(
+        assertThat(datasources.get(0).properties()).containsExactly(
                 "url", "jdbc:h2:mem:db", "username", "sa", "password", "");
-        assertThat(datasources.get(1).getProperties()).containsEntry("hikari.maximumPoolSize", "7");
+        assertThat(datasources.get(1).properties()).containsEntry("hikari.maximumPoolSize", "7");
     }
 
     @Test
@@ -92,7 +92,7 @@ class NinjaDatasourcePropertiesExtractorTest {
         List<NinjaDatasourceProperties> datasources = extract(properties);
 
         // then
-        assertThat(datasources.stream().map(NinjaDatasourceProperties::getName).toList()).containsExactly("default");
+        assertThat(datasources.stream().map(NinjaDatasourceProperties::name).toList()).containsExactly("default");
     }
 
     @Test
@@ -106,11 +106,11 @@ class NinjaDatasourcePropertiesExtractorTest {
                 "application.datasource.default.migration.username", "admin");
 
         // when
-        var migration = extract(properties).getFirst().getMigrationConguration().orElseThrow();
+        var migration = extract(properties).getFirst().migrationConfiguration().orElseThrow();
 
         // then
-        assertThat(migration.getMigrationUsername()).isEqualTo("admin");
-        assertThat(migration.getMigrationPassword()).isEqualTo("appSecret");
+        assertThat(migration.username()).isEqualTo("admin");
+        assertThat(migration.password()).isEqualTo("appSecret");
     }
 
     @Test

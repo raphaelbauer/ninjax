@@ -293,7 +293,7 @@ public class NinjaHttpServer {
 
                 switch (result.ninjaSessionState()) {
                     case Result.Exists exists -> {
-                        NinjaSession ninjaSessionForResponse = exists.getSession();
+                        NinjaSession ninjaSessionForResponse = exists.session();
                         var cookie = ninjaSessionConverter.createCookieWithInformationOfNinjaSession(ninjaSessionForResponse);
                         respHeaders.add("Set-Cookie", NinjaHttpServerHelper.toSetCookieHeader(cookie));
                     }

@@ -1,77 +1,56 @@
 package org.r10r.ninjax.demo.todo;
 
-import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
-import com.google.common.truth.Truth;
+import static com.google.common.truth.Truth.assertThat;
+
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
-import org.r10r.ninjax.db.flyway.NinjaFlywayMigrator;
-import org.r10r.ninjax.db.hikari.NinjaDbHikariProvider;
-import org.r10r.ninjax.db.jdbc.NinjaDatasourceProperties;
-import org.r10r.ninjax.db.jdbc.NinjaDatasourcesProperties;
-import org.r10r.ninjax.db.jdbi.NinjaJdbiImpl;
+import org.junit.jupiter.api.Test;
+import org.r10r.ninjax.demo.todo.tasks.TaskRepository;
 
-
-public class TaskRepositoryTest {
+class TaskRepositoryTest {
 
     private TaskRepository taskRepository;
 
-    public TaskRepositoryTest() {
-
-    }
-
     @BeforeEach
-    public void beforeAll() {
-
-        var migrationConfiguration = new NinjaDatasourceProperties.MigrationConfiguration("sa", "");
-
-        var uuid = UUID.randomUUID();
-        var ninjaDatasourceProperties = new NinjaDatasourceProperties(
-                "default",
-                Optional.empty(),
-                "jdbc:h2:./target/test-db-" + uuid,
-                "sa",
-                "",
-                Optional.of(migrationConfiguration),
-                Map.of());
-
-        var ninjaDatasourcesProperties = new NinjaDatasourcesProperties(List.of(ninjaDatasourceProperties));
-        var ninjaFlywayMigrator = new NinjaFlywayMigrator(ninjaDatasourcesProperties);
-        var ninjaDbHikariProvider = new NinjaDbHikariProvider(ninjaDatasourcesProperties);
-        var ninjaJdbi = new NinjaJdbiImpl(ninjaDbHikariProvider.get());
-        
-        this.taskRepository = new TaskRepository(ninjaJdbi);
+    void setUp() {
+        taskRepository = TestDatabase.taskRepository();
     }
 
     @Test
-    public void testFindAny_whenEmtpy() {
-        // given 
-        // an empty database
-        
-        //when
+    void findAny_whenEmpty_returnsNothing() {
+        // given an empty database
+
+        // when
         var result = taskRepository.findAny();
-        
+
         // then
-        Truth.assertThat(result).isEmpty();
-          
+        assertThat(result).isEmpty();
     }
-    
+
     @Test
-    public void testFindAny_withData() {
-        // given 
+    void findAny_withData_returnsAllTasks() {
+        // given
         taskRepository.insert("a title 1", "a description", LocalDateTime.now(), true);
         taskRepository.insert("a title 2", "a description", LocalDateTime.now(), true);
-        
-        //when
+
+        // when
         var result = taskRepository.findAny();
-        
+
         // then
-        Truth.assertThat(result).hasSize(2);
-          
+        assertThat(result).hasSize(2);
     }
 
+    @Test
+    void updateCompletedAndDelete_changeTheStoredTask() {
+        // given
+        long id = taskRepository.insert("a title", "", LocalDateTime.now(), false);
+
+        // when
+        taskRepository.updateCompleted(true, id);
+
+        // then
+        assertThat(taskRepository.findById(id).orElseThrow().completed()).isTrue();
+        assertThat(taskRepository.deleteById(id)).isEqualTo(1);
+        assertThat(taskRepository.findById(id)).isEmpty();
+    }
 }

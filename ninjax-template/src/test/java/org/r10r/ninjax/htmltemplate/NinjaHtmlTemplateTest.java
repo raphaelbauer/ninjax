@@ -88,11 +88,23 @@ class NinjaHtmlTemplateTest {
         String input = "<script>alert('x');</script> & \"test\"";
         String escaped = NinjaHtmlTemplate.escapeUnsafe(input);
 
-        // Using Guava HtmlEscapers.htmlEscaper contract:
+        // same output as Guava's HtmlEscapers, which was used before
         assertThat(escaped).doesNotContain("<");
         assertThat(escaped).doesNotContain(">");
         assertThat(escaped).doesNotContain("\"");
         assertThat(escaped).contains("&lt;script&gt;alert(&#39;x&#39;);&lt;/script&gt; &amp; &quot;test&quot;");
+    }
+
+    @Test
+    void escapeUnsafe_keepsEverythingElse() {
+        // given text without special characters, including non-ASCII and emoji
+        String input = "Grüße 🚀 a=b; c/d {x}";
+
+        // when
+        String escaped = NinjaHtmlTemplate.escapeUnsafe(input);
+
+        // then
+        assertThat(escaped).isEqualTo(input);
     }
 
     @Test

@@ -23,12 +23,15 @@ A simple task list application demonstrating the NinjaX Java web framework with 
 
 ### Using Maven
 
+The demo uses the Maven wrapper of the parent project. Install the framework modules once
+from the root directory (`./mvnw install -DskipTests`), then in `ninjax-demo-todo`:
+
 ```bash
 # Build the project
-./mvnw clean package
+../mvnw clean package
 
 # Run the application
-./mvnw exec:java
+../mvnw exec:java
 ```
 
 The application will start on `http://localhost:8081`
@@ -43,10 +46,10 @@ The demo runs on two servers. `TodoApplication` picks one with the property `nin
 Set the default in `conf/application.conf` or override it on the command line:
 
 ```bash
-./mvnw exec:java -Dninja.server=jetty
+../mvnw exec:java -Dninja.server=jetty
 
 # With SuperDevMode the property has to be passed to the forked JVM
-./mvnw ninjax:run -Dninja.jvmArgs=-Dninja.server=jetty
+../mvnw ninjax:run -Dninja.jvmArgs=-Dninja.server=jetty
 ```
 
 The integration test `TodoApplicationIntegrationTest` runs every test against both servers.

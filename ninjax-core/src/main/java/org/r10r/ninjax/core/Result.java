@@ -154,27 +154,31 @@ public record Result(
     // //////////////////////////////////////////////////////////////////////////
     // Sealed session state types
     // //////////////////////////////////////////////////////////////////////////
+    /**
+     * What the server does with the session cookie after the request.
+     */
     public sealed interface NinjaSessionState permits Exists, Remove, UnknownButDontTouch {
     }
 
-    public static final class Exists implements NinjaSessionState {
-        private final NinjaSession session;
-
-        public Exists(NinjaSession session) {
-            this.session = Objects.requireNonNull(session, "session");
-        }
-
-        public NinjaSession getSession() {
-            return session;
+    /**
+     * Send this session to the client (a freshly signed session cookie).
+     */
+    public record Exists(NinjaSession session) implements NinjaSessionState {
+        public Exists {
+            Objects.requireNonNull(session, "session");
         }
     }
 
-    public static final class Remove implements NinjaSessionState {
-        // No session field!
+    /**
+     * Delete the session cookie on the client.
+     */
+    public record Remove() implements NinjaSessionState {
     }
 
-    public static final class UnknownButDontTouch implements NinjaSessionState {
-        // No session field!
+    /**
+     * Leave the session cookie as it is (the default).
+     */
+    public record UnknownButDontTouch() implements NinjaSessionState {
     }
 
     // ------------------------------------------------------------------------
