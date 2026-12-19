@@ -113,13 +113,21 @@ This will create a directory called `ninjax-demo-todo` which contains a full Nin
 Starting the project is simple:
 
 ```bash
+./mvnw install -DskipTests   # once, in the root directory: builds and installs the framework modules
 cd ninjax-demo-todo
-./mvnw clean install     # to generate the compiled classes the first time
-./mvnw ninjax:run         # to start Ninja's SuperDevMode
+../mvnw ninjax:run           # starts Ninja's SuperDevMode
 ```
 
-This starts Ninja's SuperDevMode. Simply open http://localhost:8080 in your browser. 
+This starts Ninja's SuperDevMode. Simply open http://localhost:8081 in your browser.
 You'll see the NinjaX demo project ready to work on.
+
+SuperDevMode runs the application in its own JVM and restarts it when `target/` changes. A compile writes many
+files, so it waits until nothing changed for a second and then restarts once. Options:
+
+- `-Dninja.restartDelayMillis=2000` - wait longer before restarting (default: 1000)
+- `-Dninja.verbose=true` - log the classpath, the full command and every changed file
+- `-Dninja.jvmArgs=-Dninja.server=jetty` - pass arguments to the application's JVM
+- `-Dninja.mainClass=...` - the class to run (default: `conf.Application`)
 
 > [!NOTE]  
 > We think that fast and responsive development cycles are a key success factor for software projects. 
@@ -136,8 +144,8 @@ with the property `ninja.server` (`jdk` is the default):
 
 ```bash
 cd ninjax-demo-todo
-./mvnw exec:java                       # JDK HttpServer on http://localhost:8081
-./mvnw exec:java -Dninja.server=jetty  # Jetty on http://localhost:8081
+../mvnw exec:java                       # JDK HttpServer on http://localhost:8081
+../mvnw exec:java -Dninja.server=jetty  # Jetty on http://localhost:8081
 ```
 
 The switch is a few lines in `TodoApplication`. In your own application simply create the server you want:

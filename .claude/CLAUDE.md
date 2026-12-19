@@ -55,6 +55,11 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   `server.port()` and call `server.stop()` in `@AfterAll`. The constructors return once the server accepts requests,
   so no thread and no port polling is needed. To check that a HEAD response has no body, read the response with a
   raw `Socket`: `java.net.http.HttpClient` hides it.
+- `exec:java` and `ninjax:run` in `ninjax-demo-todo` use the framework modules from `~/.m2`. Run
+  `./mvnw install -DskipTests` in the root first, or the demo runs stale snapshots (e.g. a 500 because an old
+  `ninjax-template` jar still needs the removed Guava).
+- `ChangeWatcherTest` (ninjax-maven-plugin) uses the real file system. The JDK's WatchService on macOS polls every
+  ~2 seconds, so these tests take ~8 s there (fast on Linux).
 - **java.net.http.HttpClient** silently retries a GET once when the server closes the connection without a response.
   Use POST in tests that expect such a failure.
 
@@ -101,6 +106,9 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
 - `TodoApplicationIntegrationTest` starts the app once per server (free port and own H2 database each) and runs every
   test against both via `@ParameterizedTest`. It sets the system properties, creates the app (`NinjaProperties`
   reads them in the constructor) and clears them again.
+- Demo controllers don't catch exceptions: the server (`NinjaRequestHandler.errorResponse`) logs them and answers a
+  generic 500, so no internals leak. Invalid input (e.g. a non-numeric id) is a 400, not a 500.
+  Collaborators like `TodoTemplateService` are created in `TodoApplication` and passed in.
 - Logging: `slf4j-jdk14` routes SLF4J (Jetty, HikariCP, Flyway, JDBI) to java.util.logging, and
   `NinjaJavaLogging.initialize()` loads `conf/logging.properties`. One config for both servers, no Logback.
   Never add `jul-to-slf4j` next to `slf4j-jdk14`, as that creates a logging loop.
