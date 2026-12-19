@@ -14,6 +14,7 @@ import java.util.logging.Logger;
 import org.r10r.ninjax.core.DefaultResponseHeaders;
 import org.r10r.ninjax.core.FilterChain;
 import org.r10r.ninjax.core.NinjaCookie;
+import org.r10r.ninjax.core.NinjaFilter;
 import org.r10r.ninjax.core.NinjaSession;
 import org.r10r.ninjax.core.NinjaSessionConverter;
 import org.r10r.ninjax.core.PayloadTooLargeException;
@@ -30,7 +31,7 @@ import org.r10r.ninjax.core.properties.NinjaProperties;
  * <ol>
  * <li>find the route (405 if the path has routes for other methods only, 404 if it has none)</li>
  * <li>build the Request: parameters, files, session, locale</li>
- * <li>run the route's filters and controller</li>
+ * <li>run the router's filters for every route, the route's own filters and the controller</li>
  * <li>turn the Result into a ServerResponse: default headers, session cookie, no body for HEAD</li>
  * </ol>
  *
@@ -49,10 +50,12 @@ public final class NinjaRequestHandler {
             = "Service unavailable. Too many requests right now, please try again.";
 
     private final RouteFinder routeFinder;
+    private final List<NinjaFilter> filtersForEveryRoute;
     private final NinjaSessionConverter ninjaSessionConverter;
 
     public NinjaRequestHandler(Router router, NinjaProperties ninjaProperties) {
         this.routeFinder = new RouteFinder(router);
+        this.filtersForEveryRoute = router.getFilters();
         this.ninjaSessionConverter = new NinjaSessionConverter(ninjaProperties);
     }
 
@@ -70,7 +73,7 @@ public final class NinjaRequestHandler {
 
         Router.Route route = routeMatch.get().route();
         Request request = buildRequest(serverRequest, routeMatch.get().pathParameters());
-        Result result = new FilterChain(route.filters(), 0, route.controllerMethod()).doFilter(request);
+        Result result = new FilterChain(filtersFor(route), 0, route.controllerMethod()).doFilter(request);
 
         return toServerResponse(result, httpMethod, sessionCookieFor(result.ninjaSessionState()));
     }
@@ -90,6 +93,18 @@ public final class NinjaRequestHandler {
                 .text(METHOD_NOT_ALLOWED_TEXT)
                 .build();
         return toServerResponse(result, httpMethod, Optional.empty());
+    }
+
+    /**
+     * The filters for every route first, then the route's own filters.
+     */
+    private List<NinjaFilter> filtersFor(Router.Route route) {
+        if (filtersForEveryRoute.isEmpty()) {
+            return route.filters();
+        }
+        List<NinjaFilter> filters = new ArrayList<>(filtersForEveryRoute);
+        filters.addAll(route.filters());
+        return filters;
     }
 
     private Request buildRequest(ServerRequest serverRequest, Map<String, String> pathParameters) throws IOException {

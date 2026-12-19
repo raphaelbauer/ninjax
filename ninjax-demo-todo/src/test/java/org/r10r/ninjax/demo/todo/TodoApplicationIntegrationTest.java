@@ -13,6 +13,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.r10r.ninjax.test.HttpTestClient;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -281,5 +285,49 @@ class TodoApplicationIntegrationTest {
         assertThat(tasksAfterDelete.size()).isEqualTo(2);
         assertThat(tasksAfterDelete.get(0).get("title").asString()).isEqualTo("Task 3");
         assertThat(tasksAfterDelete.get(1).get("title").asString()).isEqualTo("Task 1");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"jdk", "jetty"})
+    void formPostFromAnotherWebsite_isBlocked(String server) throws Exception {
+        // given: the headers a browser sends when a page on another site submits a form to the app (CSRF)
+        HttpRequest request = formPost(server, "title=Hacked")
+                .header("Sec-Fetch-Site", "cross-site")
+                .header("Origin", "https://evil.example")
+                .build();
+
+        // when
+        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(403);
+        JsonNode tasks = objectMapper.readTree(clientFor(server).get("/tasks.json").body());
+        assertThat(tasks.size()).isEqualTo(0);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"jdk", "jetty"})
+    void formPostFromTheAppItself_works(String server) throws Exception {
+        // given: the headers a browser sends for the form on the app's own page
+        int port = APPLICATION_BY_SERVER.get(server).server.port();
+        HttpRequest request = formPost(server, "title=Buy+milk")
+                .header("Sec-Fetch-Site", "same-origin")
+                .header("Origin", "http://localhost:" + port)
+                .build();
+
+        // when
+        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+        // then
+        assertThat(response.statusCode()).isEqualTo(303);
+        JsonNode tasks = objectMapper.readTree(clientFor(server).get("/tasks.json").body());
+        assertThat(tasks.size()).isEqualTo(1);
+    }
+
+    private static HttpRequest.Builder formPost(String server, String formBody) {
+        int port = APPLICATION_BY_SERVER.get(server).server.port();
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/tasks"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(formBody));
     }
 }

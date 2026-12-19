@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -105,6 +106,63 @@ class NinjaRequestHandlerTest {
         assertThat(response.status()).isEqualTo(Result.SC_405_METHOD_NOT_ALLOWED);
         assertThat(response.headers()).containsEntry("Allow", List.of("POST"));
         assertThat(response.body()).isEmpty();
+    }
+
+    @Test
+    void handle_runsTheRouterFiltersBeforeTheRouteFilters_inTheOrderTheyWereAdded() throws Exception {
+        // given
+        List<String> calls = new ArrayList<>();
+        router.filter((request, chain) -> {
+            calls.add("router filter 1");
+            return chain.doFilter(request);
+        });
+        router.GET("/").filter((request, chain) -> {
+            calls.add("route filter");
+            return chain.doFilter(request);
+        }).with(request -> {
+            calls.add("controller");
+            return Result.ok();
+        });
+        router.filter((request, chain) -> { // added after the route, still runs for it
+            calls.add("router filter 2");
+            return chain.doFilter(request);
+        });
+
+        // when
+        handler().handle(new FakeServerRequest("GET", "/"));
+
+        // then
+        assertThat(calls).containsExactly("router filter 1", "router filter 2", "route filter", "controller").inOrder();
+    }
+
+    @Test
+    void handle_routerFilterCanAnswerRightAway() throws Exception {
+        // given
+        router.filter((request, chain) -> Result.builder().status(Result.SC_403_FORBIDDEN).text("no").build());
+        router.GET("/").with(request -> {
+            throw new AssertionError("the controller must not run");
+        });
+
+        // when
+        ServerResponse response = handler().handle(new FakeServerRequest("GET", "/"));
+
+        // then
+        assertThat(response.status()).isEqualTo(403);
+        assertThat(bodyOf(response)).isEqualTo("no");
+    }
+
+    @Test
+    void handle_filtersAddedAfterTheHandlerWasCreated_areNotUsed() throws Exception {
+        // given
+        router.GET("/").with(request -> Result.ok());
+        NinjaRequestHandler handler = handler();
+        router.filter((request, chain) -> Result.builder().status(Result.SC_403_FORBIDDEN).build());
+
+        // when
+        ServerResponse response = handler.handle(new FakeServerRequest("GET", "/"));
+
+        // then: like routes, filters are a snapshot taken when the server starts
+        assertThat(response.status()).isEqualTo(200);
     }
 
     @Test

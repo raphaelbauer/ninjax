@@ -130,6 +130,8 @@ match `/tasksXjson`. A path that has routes for other methods only is answered w
 
 ### 4. Functional Filter Chain
 Filters implement `NinjaFilter` interface and form a chain of responsibility. Each filter can inspect the request, modify it, and either continue the chain or short-circuit with a Result.
+`router.filter(...)` adds a filter for every route (snapshotted by `NinjaRequestHandler`, runs before the route's own
+filters), e.g. `CrossOriginProtectionFilter` (CSRF protection via `Sec-Fetch-Site`/`Origin`, no tokens).
 
 ### 5. JWT-Based Sessions
 Sessions are stateless JWT tokens stored in cookies. Session data is serialized as JWT claims with HMAC SHA256 signatures. This enables horizontal scaling without session stores. The session is signed, not encrypted: clients can read it, so never store secrets in it.
@@ -149,7 +151,7 @@ HTTP Request
     ├─ RouteFinder: match route by method + path regex (404 if none)
     ├─ Read parameters + files (only for matched routes), session from JWT cookie, locale from Accept-Language
     ├─ Build immutable Request object
-    ├─ FilterChain: Filter[0] → Filter[1] → ... → ControllerMethod → Result
+    ├─ FilterChain: router filters → route filters → ControllerMethod → Result
     └─ Result → ServerResponse: default headers (nosniff), session cookie, no body for HEAD
     ↓
 [NinjaHttpServer / NinjaJetty]

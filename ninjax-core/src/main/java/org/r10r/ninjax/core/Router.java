@@ -4,15 +4,17 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * All routes of an application. Register every route before the server starts:
- * the server takes a snapshot of the routes when it is created.
+ * All routes of an application. Register every route and filter before the server starts:
+ * the server takes a snapshot of them when it is created.
  *
  * <pre>
+ * router.filter(new CrossOriginProtectionFilter()); // runs for every route
  * router.GET("/").with(controller::index);
  * router.GET("/user/{id}").with(controller::getUser);
  * router.GET("/api/{id: [0-9]+}").filter(authFilter).with(controller::getById);
@@ -21,6 +23,23 @@ import java.util.regex.Pattern;
 public class Router {
 
     private final List<Route> routes = new ArrayList<>();
+    private final List<NinjaFilter> filters = new ArrayList<>();
+
+    /**
+     * Adds a filter that runs for every route, before the route's own filters. Filters run in the order they were
+     * added. Requests without a route (404, 405) are answered without running filters.
+     */
+    public Router filter(NinjaFilter ninjaFilter) {
+        filters.add(Objects.requireNonNull(ninjaFilter, "ninjaFilter"));
+        return this;
+    }
+
+    /**
+     * @return the filters for every route, in the order they were added (a copy)
+     */
+    public List<NinjaFilter> getFilters() {
+        return List.copyOf(filters);
+    }
 
     public RouteBuilder GET(String path) {
         return new RouteBuilder("GET", path);

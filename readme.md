@@ -474,6 +474,28 @@ public Result login(Request request) {
 }
 ```
 
+### CSRF protection
+Browsers send your session cookie with every request to your application, also when a page on another website
+makes them send it (cross-site request forgery). The session cookie's default `SameSite=Lax` already stops this for
+POST requests from other sites, but not from other subdomains of your site, and not for cookies of your own.
+Add the `CrossOriginProtectionFilter` for full protection:
+
+```java
+var router = new Router();
+router.filter(new CrossOriginProtectionFilter()); // runs for every route
+router.POST("/tasks").with(controller::addTask);
+```
+
+No tokens in your forms are needed. `GET`, `HEAD` and `OPTIONS` requests always pass, so make sure they never
+change anything. `POST`, `PUT`, `PATCH` and `DELETE` requests from a browser pass only if they come from your own
+pages: the filter checks the `Sec-Fetch-Site` header of current browsers, and the `Origin` header of older ones.
+Requests from other websites get a `403`. Requests with neither header (curl, other servers, tests) pass, because
+they don't come from a browser on another website.
+
+If your frontend runs on another origin, trust it with `new CrossOriginProtectionFilter(Set.of("https://app.example.com"))`.
+Behind a reverse proxy, older browsers without `Sec-Fetch-Site` only pass if the proxy forwards the original `Host`
+header (nginx: `proxy_set_header Host $host;`).
+
 ### Uploading files
 File uploads are supported via `Request.getFile()` (first file of a field) and `Request.getFiles()` (all files of a field).
 Ensure your form uses `enctype="multipart/form-data"`.
@@ -649,6 +671,22 @@ Use `router.HEAD(...)` only if a `HEAD` request should do something different.
 A request for a path that has routes for other HTTP methods only, e.g. a `GET` to a form that only has a `POST`
 route, is answered with `405 Method Not Allowed` and an `Allow` header listing these methods. Paths without any
 route get a `404`.
+
+Filters run before the controller. A filter can change the request (`request.toBuilder()...`) or answer right away,
+e.g. with a redirect to the login page:
+
+```java
+NinjaFilter loginRequired = (request, chain) ->
+        request.getNinjaSession().flatMap(session -> session.get("userId")).isPresent()
+                ? chain.doFilter(request)
+                : Result.redirect("/login");
+
+router.filter(new CrossOriginProtectionFilter());                        // every route, runs first
+router.GET("/account").filter(loginRequired).with(controller::account);  // this route only
+```
+
+Filters added with `router.filter(...)` run for every route, in the order they were added, before the filters of
+the route. Requests without a route (`404`, `405`) don't run filters.
 
 Query and form parameters are read from the request. `getInt` and `getLong` are empty if the parameter is missing
 or not a number:
