@@ -71,3 +71,7 @@ java -Dninja.server=jetty -jar target/app.jar
 2. Add tasks using the form at the top
 3. Delete tasks using the delete button next to each task
 4. Access the JSON API at `http://localhost:8081/tasks.json`
+
+## License
+
+Part of [NinjaX](../readme.md), licensed under the [Apache License 2.0](../LICENSE).

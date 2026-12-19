@@ -162,19 +162,20 @@ server.stop();  // stops it (also via try-with-resources)
 
 ### Use NinjaX in your own project
 
-NinjaX is released to Maven Central with the group id `org.r10r`. Pick the modules you need:
+NinjaX is released to Maven Central with the group id `org.r10r`. Pick the modules you need, each links to its
+own README:
 
 | Module | What it contains |
 |---|---|
-| `ninjax-core` | Router, request and result, filters, sessions, i18n, static assets and `NinjaHttpServer` (the JDK's HttpServer). No dependencies. |
-| `ninjax-jetty` | `NinjaJetty`, if you'd rather run on Jetty 12 |
-| `ninjax-json-jackson` | `Json`: render and parse JSON with Jackson 3 |
-| `ninjax-template` | NinjaX Templates (`NinjaHtmlTemplate`, `Html`) |
-| `ninjax-db-flyway` | Database migrations with Flyway |
-| `ninjax-db-hikari` | Connection pools with HikariCP |
-| `ninjax-db-jdbi` | SQL with JDBI 3 |
-| `ninjax-test-utils` | `TestRequestBuilder`, `ResultAssertions` and `HttpTestClient` for your tests |
-| `ninjax-maven-plugin` | `mvn ninjax:run` (SuperDevMode) and `mvn ninjax:generateSecret` |
+| [`ninjax-core`](ninjax-core) | Router, request and result, filters, sessions, i18n, static assets and `NinjaHttpServer` (the JDK's HttpServer). No dependencies. |
+| [`ninjax-jetty`](ninjax-jetty) | `NinjaJetty`, if you'd rather run on Jetty 12 |
+| [`ninjax-json-jackson`](ninjax-json-jackson) | `Json`: render and parse JSON with Jackson 3 |
+| [`ninjax-template`](ninjax-template) | NinjaX Templates (`NinjaHtmlTemplate`, `Html`) |
+| [`ninjax-db-flyway`](ninjax-db-flyway) | Database migrations with Flyway |
+| [`ninjax-db-hikari`](ninjax-db-hikari) | Connection pools with HikariCP |
+| [`ninjax-db-jdbi`](ninjax-db-jdbi) | SQL with JDBI 3 |
+| [`ninjax-test-utils`](ninjax-test-utils) | `TestRequestBuilder`, `ResultAssertions` and `HttpTestClient` for your tests |
+| [`ninjax-maven-plugin`](ninjax-maven-plugin) | `mvn ninjax:run` (SuperDevMode) and `mvn ninjax:generateSecret` |
 
 The database modules bring Flyway, HikariCP and JDBI with them. Add the JDBC driver of your database yourself,
 e.g. `com.h2database:h2` or `org.postgresql:postgresql`.
@@ -967,3 +968,8 @@ in [Configuration properties in production](#configuration-properties-in-product
     # => Everything is released automatically and should be available after few minutes globally.
 
 Log in to https://central.sonatype.com/ check releases.
+
+## License
+
+NinjaX is licensed under the [Apache License, Version 2.0](LICENSE). You can use it in open source and commercial
+projects for free.
