@@ -15,13 +15,24 @@
  */
 package org.r10r.ninjax.core;
 
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.net.JarURLConnection;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.net.URLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.zip.CRC32;
 
 /**
  * Serves the files in the "assets" folder of the classpath, e.g. src/main/resources/assets.
@@ -32,7 +43,11 @@ import java.util.logging.Logger;
  * </pre>
  *
  * Only files inside the assets folder are served: paths with "..", backslashes or NUL characters are answered
- * with 404.
+ * with 404, and so are folders.
+ *
+ * Every file gets an ETag computed from its content and "Cache-Control: no-cache": browsers keep the file, but ask
+ * on every use whether it changed. If it did not, the answer is a 304 without body. The ETag of a file in a folder
+ * (exec:java, ninjax:run, IDE) is computed again when the file changes; files in a JAR can't change.
  */
 public class AssetsController {
 
@@ -40,6 +55,27 @@ public class AssetsController {
 
     private static final String FILENAME_PATH_PARAM = "fileName";
     private static final String BASE_DIR = "assets";
+
+    private static final String CACHE_CONTROL = "no-cache";
+
+    // File types the JDK does not know: URLConnection.guessContentTypeFromName returns null for them.
+    private static final Map<String, String> MIME_TYPES_UNKNOWN_TO_THE_JDK = Map.of(
+            "mjs", "text/javascript",
+            "map", "application/json",
+            "webmanifest", "application/manifest+json",
+            "ico", "image/x-icon",
+            "avif", "image/avif",
+            "woff", "font/woff",
+            "woff2", "font/woff2",
+            "ttf", "font/ttf",
+            "otf", "font/otf");
+
+    // ETag per resource name, together with the last modified time of the file it was computed from.
+    // Only existing resources are added, so the map can't grow beyond the number of asset files.
+    private final Map<String, CachedEtag> etagCache = new ConcurrentHashMap<>();
+
+    private record CachedEtag(long lastModified, String etag) {
+    }
 
     public Result serveStatic(Request request) {
         String requestedPath = request.getPathParameter(FILENAME_PATH_PARAM)
@@ -53,25 +89,128 @@ public class AssetsController {
             return Result.builder().notFound().build();
         }
 
-        InputStream resourceStream = getClass().getResourceAsStream(resourceName.get());
-        if (resourceStream == null) {
+        Optional<URL> resource = Optional.ofNullable(getClass().getResource(resourceName.get()));
+        if (resource.isEmpty() || isFolder(resource.get())) {
             logger.log(Level.FINE, "Static resource not found: {0}", resourceName.get());
             return Result.builder().notFound().build();
         }
 
-        String fileName = resourceName.get().substring(resourceName.get().lastIndexOf('/') + 1);
-        String mimeType = Optional.ofNullable(URLConnection.guessContentTypeFromName(fileName))
-                .orElse("application/octet-stream");
+        String etag = etagOf(resourceName.get(), resource.get());
+        String mimeType = mimeTypeOf(resourceName.get());
+
+        if (matchesIfNoneMatch(request.getHeaders().getAll("If-None-Match"), etag)) {
+            return Result.builder()
+                    .status(Result.SC_304_NOT_MODIFIED)
+                    .contentType(mimeType)
+                    .addHeader("ETag", etag)
+                    .addHeader("Cache-Control", CACHE_CONTROL)
+                    .build();
+        }
 
         return Result.builder()
                 .ok()
                 .contentType(mimeType)
+                .addHeader("ETag", etag)
+                .addHeader("Cache-Control", CACHE_CONTROL)
                 .stream(out -> {
-                    try (InputStream in = resourceStream) {
+                    try (InputStream in = resource.get().openStream()) {
                         in.transferTo(out);
                     }
                 })
                 .build();
+    }
+
+    /**
+     * The classloader returns folders as well: in a folder of the classpath as a listing of the file names, in a
+     * JAR as an empty entry.
+     */
+    static boolean isFolder(URL resource) {
+        Optional<Path> file = fileOf(resource);
+        if (file.isPresent()) {
+            return Files.isDirectory(file.get());
+        }
+        try {
+            return resource.openConnection() instanceof JarURLConnection jar && jar.getJarEntry().isDirectory();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read static resource " + resource, e);
+        }
+    }
+
+    /**
+     * @return the file of a resource in a folder of the classpath, empty for a resource in a JAR
+     */
+    private static Optional<Path> fileOf(URL resource) {
+        if (!"file".equals(resource.getProtocol())) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Path.of(resource.toURI()));
+        } catch (URISyntaxException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    private String etagOf(String resourceName, URL resource) {
+        Optional<Path> file = fileOf(resource);
+        try {
+            // 0 for a JAR: its content can't change while the app runs, so the ETag is computed once
+            long lastModified = file.isPresent() ? Files.getLastModifiedTime(file.get()).toMillis() : 0;
+            Optional<CachedEtag> cached = Optional.ofNullable(etagCache.get(resourceName))
+                    .filter(entry -> entry.lastModified() == lastModified);
+            if (cached.isPresent()) {
+                return cached.get().etag();
+            }
+            String etag = computeEtag(resource);
+            etagCache.put(resourceName, new CachedEtag(lastModified, etag));
+            return etag;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read static resource " + resourceName, e);
+        }
+    }
+
+    /**
+     * The ETag is the length and CRC32 of the content, e.g. "1f-4a17b156". It only depends on the content, so it is
+     * the same on every server instance and after a redeploy without changes.
+     */
+    static String computeEtag(URL resource) throws IOException {
+        CRC32 crc = new CRC32();
+        long length = 0;
+        byte[] buffer = new byte[8192];
+        try (InputStream in = resource.openStream()) {
+            for (int read = in.read(buffer); read != -1; read = in.read(buffer)) {
+                crc.update(buffer, 0, read);
+                length += read;
+            }
+        }
+        return "\"" + Long.toHexString(length) + "-" + Long.toHexString(crc.getValue()) + "\"";
+    }
+
+    /**
+     * True if one of the If-None-Match headers contains the ETag, or is "*". Values are comma separated lists and
+     * are compared weakly (RFC 9110), so W/"1f-4a17b156" matches "1f-4a17b156".
+     */
+    static boolean matchesIfNoneMatch(List<String> ifNoneMatchHeaders, String etag) {
+        for (String header : ifNoneMatchHeaders) {
+            for (String value : header.split(",")) {
+                String tag = value.trim();
+                if (tag.startsWith("W/")) {
+                    tag = tag.substring(2);
+                }
+                if (tag.equals("*") || tag.equals(etag)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    static String mimeTypeOf(String resourceName) {
+        String fileName = resourceName.substring(resourceName.lastIndexOf('/') + 1);
+        int dot = fileName.lastIndexOf('.');
+        String extension = dot < 0 ? "" : fileName.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return Optional.ofNullable(MIME_TYPES_UNKNOWN_TO_THE_JDK.get(extension))
+                .or(() -> Optional.ofNullable(URLConnection.guessContentTypeFromName(fileName)))
+                .orElse("application/octet-stream");
     }
 
     /**
