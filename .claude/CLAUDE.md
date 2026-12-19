@@ -139,13 +139,23 @@ The main project guide is `/CLAUDE.md` at the repo root. This file collects prac
   `conf/logging.properties` (also shipped by `ninjax-core`) are expected: the project's own jar comes first, so the
   demo's logging config wins. Smoke-test it on both servers after dependency upgrades.
 - The README's code snippets are not compiled. When changing them, check them against the real classes (the demo
-  is the reference), e.g. by pasting them into a throwaway test in the demo.
+  is the reference), e.g. by pasting them into a throwaway test in the demo. Or compile them outside the repo:
+  `./mvnw -q -pl ninjax-demo-todo -am compile dependency:build-classpath -Dmdep.outputFile=<tmp>/cp.txt
+  -Dmdep.includeScope=test`, then `javac -cp "$(cat <tmp>/cp.txt)"` on the snippets (fragments wrapped in a class
+  with stub fields).
+- Every module has its own short `README.md`: what it is, its Maven dependency (and what it brings in), a small
+  example, links into the main `readme.md`. The details live in the main readme, so keep the module READMEs short
+  and update them together with it. The main readme's module table links to them.
 - Logging: `slf4j-jdk14` routes SLF4J (Jetty, HikariCP, Flyway, JDBI) to java.util.logging, and
   `NinjaJavaLogging.initialize()` loads `conf/logging.properties`. One config for both servers, no Logback.
   Never add `jul-to-slf4j` next to `slf4j-jdk14`, as that creates a logging loop.
 
 ## Repository hygiene
 - `AGENTS.md` only points to `CLAUDE.md`. Update `CLAUDE.md` (and this file), never a second copy.
+- License: Apache 2.0. `LICENSE` is the unchanged text of https://www.apache.org/licenses/LICENSE-2.0.txt, so GitHub
+  detects it: don't edit it. The root pom declares the license for Maven Central. Every `.java` file starts with the
+  same Apache header ("Copyright (C) the original author or authors.", no year to maintain). Copy it from any
+  existing file into new ones.
 - Logs and H2 database files (`*.log`, `*.mv.db`) are gitignored. Running the demo creates `tmp_db.mv.db` in the
   working directory. It is not under `target/` on purpose: `ninjax:run` watches `target/` and would restart on
   every database write.

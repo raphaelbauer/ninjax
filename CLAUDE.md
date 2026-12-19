@@ -269,6 +269,7 @@ for trusted content only. `NinjaHtmlTemplate.escapeUnsafe(...)` escapes manually
 - Brace style: Opening brace on same line
 - No unused imports
 - Import order: Java stdlib → Third-party → NinjaX
+- Every `.java` file starts with the Apache 2.0 license header (copy it from any existing file). See `LICENSE`.
 
 ### What to Avoid
 - Dependency injection frameworks/containers
