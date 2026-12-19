@@ -45,10 +45,10 @@ public class NinjaDbHikariProvider implements AutoCloseable {
         List<HikariDataSource> createdPools = new ArrayList<>();
         List<NinjaDatasource> datasources = new ArrayList<>();
         try {
-            for (NinjaDatasourceProperties config : ninjaDatasourceConfigs.getDatasources()) {
+            for (NinjaDatasourceProperties config : ninjaDatasourceConfigs.datasources()) {
                 HikariDataSource pool = createPool(config);
                 createdPools.add(pool);
-                datasources.add(new NinjaDatasource(config.getName(), pool));
+                datasources.add(new NinjaDatasource(config.name(), pool));
             }
         } catch (RuntimeException e) {
             // e.g. the second database is not reachable: don't leak the pools created so far
@@ -78,11 +78,11 @@ public class NinjaDbHikariProvider implements AutoCloseable {
     }
 
     private static HikariDataSource createPool(NinjaDatasourceProperties config) {
-        HikariConfig hikariConfig = new HikariConfig(extractHikariProperties(config.getProperties()));
-        config.getDriver().ifPresent(hikariConfig::setDriverClassName);
-        hikariConfig.setJdbcUrl(config.getJdbcUrl());
-        hikariConfig.setUsername(config.getUsername());
-        hikariConfig.setPassword(config.getPassword());
+        HikariConfig hikariConfig = new HikariConfig(extractHikariProperties(config.properties()));
+        config.driver().ifPresent(hikariConfig::setDriverClassName);
+        hikariConfig.setJdbcUrl(config.jdbcUrl());
+        hikariConfig.setUsername(config.username());
+        hikariConfig.setPassword(config.password());
         return new HikariDataSource(hikariConfig);
     }
 

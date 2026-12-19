@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 NinjaX is a modern, full-stack Java 25 web framework emphasizing simplicity, performance, and explicitness. Unlike traditional Java frameworks, it deliberately avoids dependency injection containers, annotations for configuration, and "magic" conventions. The framework prioritizes immutability, type safety via records, and manual dependency composition.
 
 **Repository:** https://github.com/raphaelbauer/ninjax
-**Version:** 10.0-SNAPSHOT
+**Version:** see `<version>` in the root `pom.xml`
 **Java Version:** 25 (uses modern Java features extensively)
 
 ## Build and Test Commands
@@ -158,22 +158,26 @@ Database setup follows this initialization sequence:
 2. **NinjaDatasourcePropertiesExtractor** - Parse datasource configs
 3. **NinjaFlywayMigrator** - Run pending database migrations
 4. **NinjaDbHikariProvider** - Create HikariCP connection pools
-5. **NinjaJdbiImpl** - Wrap pools with JDBI3 SQL Objects
-6. **Repositories** - JDBI interface definitions with @SqlQuery/@SqlUpdate
+5. **NinjaJdbiImpl** - Wrap pools with JDBI (SqlObject plugin installed)
+6. **Repositories** - JDBI fluent API (as in the demo) or SqlObject interfaces with @SqlQuery/@SqlUpdate
 7. **Services** - Business logic using repositories
 
 ### Database Configuration
 Configuration in `conf/application.conf`:
 ```properties
 application.datasource.default.driver=org.h2.Driver
-application.datasource.default.url=jdbc:h2:./target/tmp_db
+application.datasource.default.url=jdbc:h2:./tmp_db
 application.datasource.default.username=sa
 application.datasource.default.password=
 application.datasource.default.migration.enabled=true
 ```
 
+Datasource names must not contain dots. `NinjaDbHikariProvider` hands every `application.datasource.NAME.hikari.*`
+property to HikariCP, creates the pools once and is `AutoCloseable`.
+
 ### JDBI Usage Pattern
-Define SQL interfaces:
+The demo's `TaskRepository` uses JDBI's fluent API (`jdbi.withHandle(handle -> handle.createQuery(...))`).
+Alternatively define SQL interfaces:
 ```java
 public interface TaskRepositoryInterface {
     @SqlQuery("SELECT id, title, description FROM tasks")
@@ -304,8 +308,8 @@ Mirror production package structure in `src/test/java`.
 - **Database**: JDBI 3.55.0, HikariCP 7.1.0, Flyway 13.15.0, H2 2.5.252
 - **Sessions**: own minimal HS256 JWT implementation in `org.r10r.ninjax.core.jwt` (`Jwt.sign` / `Jwt.verify`, no JJWT)
 - **Logging**: java.util.logging in the framework; the demo routes SLF4J 2.0.20 (Jetty, HikariCP, Flyway, JDBI) to it via `slf4j-jdk14`
-- **Utilities**: Google Guava 33.8.0
-- **Testing**: JUnit 6.1.3, Google Truth 1.4.5; Testcontainers 2.0.5 and Mockito 5.25.0 are managed in the root pom (Mockito is only used by older demo tests, prefer manual test doubles)
+- **Testing**: JUnit 6.1.3, Google Truth 1.4.5; Testcontainers 2.0.5 is managed in the root pom. No mocking framework:
+  use real implementations (e.g. in-memory H2, see the demo's `TestDatabase`) or hand-written test doubles
 
 ## Configuration
 

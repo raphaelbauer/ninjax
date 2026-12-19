@@ -6,7 +6,6 @@ import java.util.Optional;
 import org.r10r.ninjax.core.Request;
 import org.r10r.ninjax.core.server.NinjaHttpServer.NinjaHttpServerHelper;
 import org.r10r.ninjax.core.Result;
-import static org.r10r.ninjax.core.Result.APPLICATION_JSON;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import tools.jackson.core.JacksonException;

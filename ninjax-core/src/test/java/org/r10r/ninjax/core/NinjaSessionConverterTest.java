@@ -43,7 +43,7 @@ public class NinjaSessionConverterTest {
     public void shouldRejectSecretShorterThan32Bytes() {
         // given
         NinjaProperties properties = new FixedNinjaProperties(
-                Map.of(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, base64SecretOfLength(31)));
+                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(31)));
 
         // when
         RuntimeException exception = assertThrows(RuntimeException.class,
@@ -58,7 +58,7 @@ public class NinjaSessionConverterTest {
     public void shouldRejectWeakChangemeDemoDefault() {
         // given
         NinjaProperties properties = new FixedNinjaProperties(
-                Map.of(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, "changeme"));
+                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, "changeme"));
 
         // when
         RuntimeException exception = assertThrows(RuntimeException.class,
@@ -72,7 +72,7 @@ public class NinjaSessionConverterTest {
     public void shouldAcceptSecretOfAtLeast32Bytes() {
         // given
         NinjaProperties properties = new FixedNinjaProperties(
-                Map.of(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, base64SecretOfLength(32)));
+                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32)));
 
         // when
         NinjaSessionConverter converter = new NinjaSessionConverter(properties);
@@ -99,7 +99,7 @@ public class NinjaSessionConverterTest {
     public void shouldCreateBrowserSessionCookieWhenNoExpiryIsConfigured() {
         // given
         NinjaSessionConverter converter = new NinjaSessionConverter(new FixedNinjaProperties(
-                Map.of(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, base64SecretOfLength(32))));
+                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32))));
 
         // when
         NinjaCookie cookie = converter.createCookieWithInformationOfNinjaSession(new NinjaSession(Map.of("user", "bob")));
@@ -113,7 +113,7 @@ public class NinjaSessionConverterTest {
     public void shouldSetMaxAgeFromConfiguredExpiry() {
         // given
         NinjaSessionConverter converter = new NinjaSessionConverter(new FixedNinjaProperties(Map.of(
-                NinjaConstants.NINJA_APPLICATION_SECRET_KEY, base64SecretOfLength(32),
+                NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32),
                 "application.session.expire_time_in_seconds", "3600")));
 
         // when
@@ -127,7 +127,7 @@ public class NinjaSessionConverterTest {
     public void shouldDeleteCookieWhenSessionExpiryAlreadyPassed() {
         // given
         NinjaSessionConverter converter = new NinjaSessionConverter(new FixedNinjaProperties(
-                Map.of(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, base64SecretOfLength(32))));
+                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32))));
         String expiredOneMinuteAgo = String.valueOf(Instant.now().minusSeconds(60).getEpochSecond());
 
         // when
@@ -140,7 +140,7 @@ public class NinjaSessionConverterTest {
 
     private static NinjaProperties propertiesWithValidSecretAnd(Map<String, String> additionalValues) {
         Map<String, String> values = new HashMap<>(additionalValues);
-        values.put(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, base64SecretOfLength(32));
+        values.put(NinjaSessionConverter.APPLICATION_SECRET_KEY, base64SecretOfLength(32));
         return new FixedNinjaProperties(values);
     }
 
@@ -222,7 +222,7 @@ public class NinjaSessionConverterTest {
 
     private static NinjaSessionConverter converterWithOldImplementationSecret() {
         return new NinjaSessionConverter(new FixedNinjaProperties(
-                Map.of(NinjaConstants.NINJA_APPLICATION_SECRET_KEY, JwtTest.OLD_IMPLEMENTATION_SECRET)));
+                Map.of(NinjaSessionConverter.APPLICATION_SECRET_KEY, JwtTest.OLD_IMPLEMENTATION_SECRET)));
     }
 
     private static SecretKey oldImplementationKey() {

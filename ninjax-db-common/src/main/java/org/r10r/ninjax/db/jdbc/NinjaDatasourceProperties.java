@@ -3,88 +3,43 @@ package org.r10r.ninjax.db.jdbc;
 import java.util.Map;
 import java.util.Optional;
 
-public class NinjaDatasourceProperties {
+/**
+ * The configuration of one datasource, see {@link NinjaDatasourcePropertiesExtractor}.
+ *
+ * @param properties all properties of this datasource without the "application.datasource.NAME." prefix,
+ *                   e.g. "hikari.maximumPoolSize". Useful to configure connection pools and other tools.
+ */
+public record NinjaDatasourceProperties(
+        String name,
+        Optional<String> driver,
+        String jdbcUrl,
+        String username,
+        String password,
+        Optional<MigrationConfiguration> migrationConfiguration,
+        Map<String, String> properties) {
 
-    private final String name;
-    private final Optional<String> driver;
-
-    private final String jdbcUrl;
-    private final String username;
-    private final String password;
-    
-    private final Optional<MigrationConfiguration> migrationConfiguration;
-    
-    // All properties under this namespace.
-    // For instance application.datasource.my_datasource.hikari.maxConnections
-    // This is useful to initialize other datasources...
-    private final Map<String, String> properties;
-    
-    public NinjaDatasourceProperties(
-            String name, 
-            Optional<String> driver, 
-            String jdbcUrl, 
-            String username, 
-            String password, 
-            Optional<MigrationConfiguration> migrationConfiguration,
-            Map<String, String> properties) {
-
-        this.name = name;
-        this.driver = driver;
-        this.jdbcUrl = jdbcUrl;
-        this.username = username;
-        this.password = password;
-        this.properties = properties;
-        
-        this.migrationConfiguration = migrationConfiguration;
+    public NinjaDatasourceProperties {
+        properties = Map.copyOf(properties);
     }
 
-    public String getName() {
-        return name;
+    /**
+     * No password, the properties can contain it as well. A record would print everything.
+     */
+    @Override
+    public String toString() {
+        return "NinjaDatasourceProperties[name=" + name + ", driver=" + driver + ", jdbcUrl=" + jdbcUrl
+                + ", username=" + username + ", migrationConfiguration=" + migrationConfiguration + "]";
     }
 
-    public Optional<String> getDriver() {
-        return driver;
-    }
+    /**
+     * Credentials for the database migrations. They often need more rights than the application itself.
+     */
+    public record MigrationConfiguration(String username, String password) {
 
-    public String getJdbcUrl() {
-        return jdbcUrl;
-    }
-
-    public String getUsername() {
-        return username;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-    
-    public Optional<MigrationConfiguration> getMigrationConguration() {
-        return this.migrationConfiguration;
-    }
-    
-    public Map<String, String> getProperties() {
-        return this.properties;
-    }
-
-    public static class MigrationConfiguration {
-        
-        private final String migrationUsername;
-        private final String migrationPassword;
-
-        public MigrationConfiguration(String migrationUsername, String migrationPassword) {
-            this.migrationUsername = migrationUsername;
-            this.migrationPassword = migrationPassword;
+        @Override
+        public String toString() {
+            return "MigrationConfiguration[username=" + username + "]";
         }
-
-        public String getMigrationUsername() {
-            return migrationUsername;
-        }
-
-        public String getMigrationPassword() {
-            return migrationPassword;
-        }
-
     }
-    
-    
+
 }

@@ -8,11 +8,11 @@ public class NinjaFlywayMigrator {
 
     public NinjaFlywayMigrator(NinjaDatasourcesProperties ninjaDatasourceConfigs) {
 
-        for (NinjaDatasourceProperties datasourceConfig : ninjaDatasourceConfigs.getDatasources()) {
-            datasourceConfig.getMigrationConguration().ifPresent(migrationConfiguration -> {
+        for (NinjaDatasourceProperties datasourceConfig : ninjaDatasourceConfigs.datasources()) {
+            datasourceConfig.migrationConfiguration().ifPresent(migrationConfiguration -> {
                 Flyway flyway = Flyway.configure()
-                        .dataSource(datasourceConfig.getJdbcUrl(), migrationConfiguration.getMigrationUsername(), migrationConfiguration.getMigrationPassword())
-                        .locations("classpath:migrations/" + datasourceConfig.getName() + "/")
+                        .dataSource(datasourceConfig.jdbcUrl(), migrationConfiguration.username(), migrationConfiguration.password())
+                        .locations("classpath:migrations/" + datasourceConfig.name() + "/")
                         .load();
                 flyway.migrate();
             });

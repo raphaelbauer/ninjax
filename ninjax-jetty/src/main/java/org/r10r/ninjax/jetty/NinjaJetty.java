@@ -232,7 +232,7 @@ public class NinjaJetty {
                     // should live likely somewhere else...
                     switch (result.ninjaSessionState()) {
                         case Result.Exists exists -> {
-                            NinjaSession ninjaSessionForResponse = exists.getSession();
+                            NinjaSession ninjaSessionForResponse = exists.session();
                             var cookie = ninjaSessionConverter.createCookieWithInformationOfNinjaSession(ninjaSessionForResponse);
                             httpServletResponse.addCookie(NinjaJettyHelper.convertNinjaCookieToServletCookie(cookie));
                         }

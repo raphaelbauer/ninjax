@@ -1,17 +1,14 @@
 package org.r10r.ninjax.htmltemplate;
 
-
-import com.google.common.html.HtmlEscapers;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
+/**
+ * Builds HTML piece by piece. Strings are HTML-escaped, so user input is safe to append.
+ * Use appendHtml(...) or {@link Html} only for HTML you wrote yourself.
+ */
 public class NinjaHtmlTemplate {
- 
-
 
     private final StringBuilder stringBuilder = new StringBuilder();
 
@@ -24,9 +21,7 @@ public class NinjaHtmlTemplate {
      * This appends a String without any html escaping (!).
      * Only do this when you created and trust that string. 
      * Never do this for anything that's coming from a user.
-     * 
-     * This is equivalent to .appendHtml(..)...
-     * 
+     *
      * @param htmlString The string that will be appended. No escaping is performed.
      */
     public void appendHtml(String htmlString) {
@@ -42,8 +37,24 @@ public class NinjaHtmlTemplate {
         stringBuilder.append(template.toString());
     }
 
+    /**
+     * Escapes the five characters with a special meaning in HTML: &amp; &lt; &gt; " and '.
+     * The result is safe in element content and in quoted attribute values.
+     */
     public static String escapeUnsafe(String unescapedString) {
-        return HtmlEscapers.htmlEscaper().escape(unescapedString);
+        StringBuilder escaped = new StringBuilder(unescapedString.length() + 16);
+        for (int i = 0; i < unescapedString.length(); i++) {
+            char c = unescapedString.charAt(i);
+            switch (c) {
+                case '&' -> escaped.append("&amp;");
+                case '<' -> escaped.append("&lt;");
+                case '>' -> escaped.append("&gt;");
+                case '"' -> escaped.append("&quot;");
+                case '\'' -> escaped.append("&#39;");
+                default -> escaped.append(c);
+            }
+        }
+        return escaped.toString();
     }
 
     @Override
