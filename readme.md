@@ -182,7 +182,7 @@ e.g. `com.h2database:h2` or `org.postgresql:postgresql`.
 
 ```xml
 <properties>
-    <ninjax.version>0.7.0</ninjax.version> <!-- or newer, see the Maven Central badge at the top -->
+    <ninjax.version>1.0.0</ninjax.version> <!-- or newer, see the Maven Central badge at the top -->
 </properties>
 
 <dependencies>
