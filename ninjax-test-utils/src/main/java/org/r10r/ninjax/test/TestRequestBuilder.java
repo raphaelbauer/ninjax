@@ -212,7 +212,7 @@ public class TestRequestBuilder {
                 .inputStreamGetter(inputStreamGetter)
                 .fileItemsGetter(fileItemsGetter)
                 .ninjaCookies(List.copyOf(ninjaCookies))
-                .headers(new org.r10r.ninjax.core.Request.Headers())
+                .headers(new Request.Headers(headers))
                 .parameters(new org.r10r.ninjax.core.Request.Parameters(parameters))
                 .ninjaSession(ninjaSession)
                 .locale(locale)

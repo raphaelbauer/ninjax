@@ -42,4 +42,23 @@ public class NinjaPropertiesTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    public void mapConstructor_usesOnlyTheGivenProperties() {
+        // given
+        System.setProperty("ninjax.test.mapConstructor", "fromSystemProperty");
+
+        try {
+            // when
+            NinjaProperties ninjaProperties = new NinjaProperties(java.util.Map.of("key", "value"));
+
+            // then neither conf/application.conf nor system properties are read
+            assertThat(ninjaProperties.get("key")).isEqualTo(Optional.of("value"));
+            assertThat(ninjaProperties.get("one")).isEqualTo(Optional.empty());
+            assertThat(ninjaProperties.get("ninjax.test.mapConstructor")).isEqualTo(Optional.empty());
+            assertThat(ninjaProperties.getAllProperties()).containsExactly("key", "value");
+        } finally {
+            System.clearProperty("ninjax.test.mapConstructor");
+        }
+    }
+
 }

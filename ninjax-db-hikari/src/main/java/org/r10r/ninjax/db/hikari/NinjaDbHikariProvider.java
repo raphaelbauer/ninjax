@@ -17,78 +17,83 @@ package org.r10r.ninjax.db.hikari;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.stream.Collectors;
 import org.r10r.ninjax.db.jdbc.NinjaDatasource;
-import org.r10r.ninjax.db.jdbc.NinjaDatasourcesProperties;
+import org.r10r.ninjax.db.jdbc.NinjaDatasourceProperties;
 import org.r10r.ninjax.db.jdbc.NinjaDatasources;
+import org.r10r.ninjax.db.jdbc.NinjaDatasourcesProperties;
 
-public class NinjaDbHikariProvider {
+/**
+ * Creates one HikariCP connection pool per configured datasource. The pools are created once, in the
+ * constructor, and closed by close() or when the JVM shuts down.
+ *
+ * Properties starting with "hikari." are handed to HikariCP, e.g.
+ * application.datasource.default.hikari.maximumPoolSize=10
+ * See all supported properties here: https://github.com/brettwooldridge/HikariCP
+ */
+public class NinjaDbHikariProvider implements AutoCloseable {
 
-    private final NinjaDatasourcesProperties ninjaDatasourceConfigs;
-    private List<NinjaDatasource> ninjaDatasources;
+    private static final String HIKARI_PREFIX = "hikari.";
+
+    private final List<HikariDataSource> pools;
+    private final NinjaDatasources ninjaDatasources;
 
     public NinjaDbHikariProvider(NinjaDatasourcesProperties ninjaDatasourceConfigs) {
-        this.ninjaDatasourceConfigs = ninjaDatasourceConfigs;
-
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            for (NinjaDatasource ninjaDatasource : ninjaDatasources) {
-                HikariDataSource hikariDataSource = (HikariDataSource) ninjaDatasource.getDataSource();
-                hikariDataSource.close();
+        List<HikariDataSource> createdPools = new ArrayList<>();
+        List<NinjaDatasource> datasources = new ArrayList<>();
+        try {
+            for (NinjaDatasourceProperties config : ninjaDatasourceConfigs.getDatasources()) {
+                HikariDataSource pool = createPool(config);
+                createdPools.add(pool);
+                datasources.add(new NinjaDatasource(config.getName(), pool));
             }
-        }));
+        } catch (RuntimeException e) {
+            // e.g. the second database is not reachable: don't leak the pools created so far
+            createdPools.forEach(HikariDataSource::close);
+            throw e;
+        }
 
+        this.pools = List.copyOf(createdPools);
+        this.ninjaDatasources = new NinjaDatasources(datasources);
+
+        Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(this::close));
     }
 
+    /**
+     * @return the datasources. Every call returns the same pools.
+     */
     public NinjaDatasources get() {
-
-        List<NinjaDatasource> ninjaDatasources
-                = ninjaDatasourceConfigs.getDatasources().stream().map(ninjaDatasourceConfig -> {
-
-                    Properties properties = extractHikariProperties(ninjaDatasourceConfig.getProperties());
-                    HikariConfig config = new HikariConfig(properties);
-
-                    ninjaDatasourceConfig.getDriver().ifPresent(d -> config.setDriverClassName(d));
-                    
-                    config.setJdbcUrl(ninjaDatasourceConfig.getJdbcUrl());
-                    config.setUsername(ninjaDatasourceConfig.getUsername());
-                    config.setPassword(ninjaDatasourceConfig.getPassword());
-
-                    HikariDataSource hikariDataSource = new HikariDataSource(config);
-
-                    NinjaDatasource ninjaDatasource = new NinjaDatasource(
-                            ninjaDatasourceConfig.getName(),
-                            hikariDataSource);
-
-                    return ninjaDatasource;
-
-                }).collect(Collectors.toList());
-
-        this.ninjaDatasources = ninjaDatasources;
-
-        return new NinjaDatasources(ninjaDatasources);
-
+        return ninjaDatasources;
     }
 
-    // See all supported properties here: https://github.com/brettwooldridge/HikariCP
-    private Properties extractHikariProperties(Map<String, String> allPropertiesOfThisDatasource) {
+    /**
+     * Closes all pools. Calling it more than once is fine.
+     */
+    @Override
+    public void close() {
+        pools.forEach(HikariDataSource::close);
+    }
 
+    private static HikariDataSource createPool(NinjaDatasourceProperties config) {
+        HikariConfig hikariConfig = new HikariConfig(extractHikariProperties(config.getProperties()));
+        config.getDriver().ifPresent(hikariConfig::setDriverClassName);
+        hikariConfig.setJdbcUrl(config.getJdbcUrl());
+        hikariConfig.setUsername(config.getUsername());
+        hikariConfig.setPassword(config.getPassword());
+        return new HikariDataSource(hikariConfig);
+    }
+
+    static Properties extractHikariProperties(Map<String, String> allPropertiesOfThisDatasource) {
         Properties properties = new Properties();
         allPropertiesOfThisDatasource.forEach((key, value) -> {
-
-            if (key.startsWith("hikari.")) {
-
-                String newKey = key.split("hikari.")[1];
-                properties.put(newKey, value);
-
+            if (key.startsWith(HIKARI_PREFIX)) {
+                properties.put(key.substring(HIKARI_PREFIX.length()), value);
             }
-
         });
-
         return properties;
-
     }
 
 }

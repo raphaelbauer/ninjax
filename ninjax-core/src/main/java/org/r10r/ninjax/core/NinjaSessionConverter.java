@@ -35,7 +35,7 @@ public class NinjaSessionConverter {
     public NinjaSessionConverter(NinjaProperties ninjaProperties) {
         
         String encodedSecret = ninjaProperties.get(NinjaConstants.NINJA_APPLICATION_SECRET_KEY).orElseThrow(() -> {
-            return new RuntimeException(String.format("Missing key '%s' in 'conf/application.conf'. Can't start without a secret. Please create the secret using e.g. 'mvn ninja:generateSecret'.", NinjaConstants.NINJA_APPLICATION_SECRET_KEY));
+            return new RuntimeException(String.format("Missing key '%s' in 'conf/application.conf'. Can't start without a secret. Please create the secret using e.g. 'mvn ninjax:generateSecret'.", NinjaConstants.NINJA_APPLICATION_SECRET_KEY));
         });
 
         byte[] decodedKey = Base64.getDecoder().decode(encodedSecret);
@@ -46,7 +46,7 @@ public class NinjaSessionConverter {
         int MINIMUM_SECRET_LENGTH_IN_BYTES = 32;
         if (decodedKey.length < MINIMUM_SECRET_LENGTH_IN_BYTES) {
             throw new RuntimeException(String.format(
-                    "The secret '%s' in 'conf/application.conf' is too weak. HS256 requires at least %d bytes (256 bits) after Base64-decoding, but the configured secret decodes to %d bytes. Please generate a strong secret using 'mvn ninja:generateSecret'.",
+                    "The secret '%s' in 'conf/application.conf' is too weak. HS256 requires at least %d bytes (256 bits) after Base64-decoding, but the configured secret decodes to %d bytes. Please generate a strong secret using 'mvn ninjax:generateSecret'.",
                     NinjaConstants.NINJA_APPLICATION_SECRET_KEY, MINIMUM_SECRET_LENGTH_IN_BYTES, decodedKey.length));
         }
 

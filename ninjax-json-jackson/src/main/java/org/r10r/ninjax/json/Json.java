@@ -32,7 +32,7 @@ public class Json {
      * Optional&lt;List&lt;TestRecord&gt;&gt; result = json.getJsonBody(request, new TypeReference&lt;List&lt;TestRecord&gt;&gt;() {});
      * The TypeReference allows to use Generics freely in your deserializations.
      * 
-     * If there&#39;s an error during serialization you will get an empty Optional.
+     * If the body is not valid JSON for the requested type you get an empty Optional.
      *
      * Exception: if the request body exceeds the server&#39;s maxUploadBytes limit an
      * UncheckedIOException is thrown, so the server can answer with 413 Payload Too Large
@@ -50,19 +50,19 @@ public class Json {
             if (NinjaHttpServerHelper.isCausedByPayloadTooLarge(ex)) {
                 throw new UncheckedIOException(new IOException("Request body exceeds maxUploadBytes", ex));
             }
-            logger.log(Level.SEVERE, "Opsi", ex);
+            // A client error, not a server bug: no SEVERE log, so bad requests can't flood the logs.
+            logger.log(Level.FINE, "Request body is not valid JSON for the requested type", ex);
             return Optional.empty();
         }
     }
     
-    public org.r10r.ninjax.core.Result.OutputStreamRenderer json(Object objectToRenderAsJson) {
-            org.r10r.ninjax.core.Result.OutputStreamRenderer outputStreamRenderer = outputStream -> {
-                try {
-                    Json.objectMapper.writeValue(outputStream, objectToRenderAsJson);
-                } catch (JacksonException e) {
-                    logger.log(Level.SEVERE, "Rendering went wrong. Ouch! ", e);
-                }
-            };
-            return outputStreamRenderer;
-        }
+    /**
+     * Renders the object as JSON while the response is written.
+     *
+     * If serialization fails (or the client goes away) the exception is thrown on, so the server
+     * aborts the response instead of sending truncated JSON with status 200.
+     */
+    public Result.OutputStreamRenderer json(Object objectToRenderAsJson) {
+        return outputStream -> objectMapper.writeValue(outputStream, objectToRenderAsJson);
+    }
 }

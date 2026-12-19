@@ -291,7 +291,7 @@ The built-in HTTP server protects itself with a few limits. The defaults are fin
 | Property | Default | Meaning |
 |---|---|---|
 | `ninja.http.maxUploadBytes` | `10485760` (10 MiB) | Max size of a request body. Bigger bodies get a 413. |
-| `ninja.http.maxInMemoryBytes` | `10485760` (10 MiB) | Max size of a multipart text field kept in memory. Bigger ones spill to a temp file. |
+| `ninja.http.maxInMemoryBytes` | `10485760` (10 MiB) | Max size of a single multipart text field (form fields are kept in memory). Bigger ones get a 413. Uploaded files always go to temp files. |
 | `ninja.http.maxConcurrentRequests` | `1000` | Max requests processed at the same time. Every request beyond that gets a 503 right away. |
 | `ninja.http.maxRequestTimeSeconds` | `60` | Max time from the first byte of a request until its body is fully read. Stops slow clients (slowloris) from holding connections forever. `0` = no limit. |
 | `ninja.http.maxResponseTimeSeconds` | `300` | Max time from the fully read request until the response is fully written. This includes the time your controller needs. Stops clients that never read the response. `0` = no limit. |

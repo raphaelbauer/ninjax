@@ -18,6 +18,7 @@ package org.r10r.ninjax.db.jdbi;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeSet;
 import org.r10r.ninjax.db.jdbc.NinjaDatasource;
 import org.r10r.ninjax.db.jdbc.NinjaDatasources;
 
@@ -42,9 +43,18 @@ public class NinjaJdbiImpl implements NinjaJdbi {
         this.nameToDBIMap = Map.copyOf(map);
     }
 
+    /**
+     * @throws IllegalArgumentException if there is no datasource with this name
+     */
     @Override
     public Jdbi getJdbi(String datasourceName) {
-        return nameToDBIMap.get(datasourceName);
+        Jdbi jdbi = nameToDBIMap.get(datasourceName);
+        if (jdbi == null) {
+            throw new IllegalArgumentException("No datasource named '" + datasourceName + "'. Configured datasources: "
+                    + new TreeSet<>(nameToDBIMap.keySet()) + ". Check application.datasource." + datasourceName
+                    + ".url in conf/application.conf.");
+        }
+        return jdbi;
     }
 
 }

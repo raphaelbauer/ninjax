@@ -19,8 +19,19 @@ public class NinjaProperties {
 
     public static final String DEFAULT_LOCATION_OF_APPLICATION_CONF = "conf/application.conf";
 
+    /**
+     * Loads conf/application.conf from the classpath. System properties (-Dkey=value) override its values.
+     */
     public NinjaProperties() {
-        properties = loadProperties();
+        this(loadProperties());
+    }
+
+    /**
+     * Uses exactly the given properties: no conf/application.conf, no system properties.
+     * Handy in tests, or if you load your configuration yourself.
+     */
+    public NinjaProperties(Map<String, String> properties) {
+        this.properties = Map.copyOf(properties);
     }
 
     public Optional<String> get(String propertyName) {
@@ -31,7 +42,7 @@ public class NinjaProperties {
         return this.properties;
     }
 
-    private Map<String, String> loadProperties() {
+    private static Map<String, String> loadProperties() {
 
         Properties properties = new Properties();
 

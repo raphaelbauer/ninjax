@@ -1,5 +1,6 @@
 package org.r10r.ninjax.json;
 
+import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import static com.google.common.truth.Truth.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -7,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -218,19 +220,34 @@ class JsonTest {
     }
 
     @Test
-    void json_writeFailure_handlesIOExceptionGracefully() throws Exception {
-        // Given
+    void json_writeFailure_isThrownSoTheServerCanAbortTheResponse() {
+        // Given a client that went away while the response is written
         TestPerson person = JsonTestHelper.createSamplePerson();
-        ByteArrayOutputStream failingOutputStream = new ByteArrayOutputStream() {
+        OutputStream failingOutputStream = new OutputStream() {
             @Override
-            public void write(byte[] b) throws IOException {
+            public void write(int b) throws IOException {
+                throw new IOException("Simulated write error");
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
                 throw new IOException("Simulated write error");
             }
         };
 
-        // When/Then - Should not throw exception
+        // When/Then
         Result.OutputStreamRenderer renderer = json.json(person);
-        assertDoesNotThrow(() -> renderer.streamTo(failingOutputStream));
+        assertThrows(JacksonException.class, () -> renderer.streamTo(failingOutputStream));
+    }
+
+    @Test
+    void json_serializationFailure_isThrownInsteadOfSendingTruncatedJson() {
+        // Given an object that fails halfway through serialization
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+
+        // When/Then
+        Result.OutputStreamRenderer renderer = json.json(new BrokenBean());
+        assertThrows(JacksonException.class, () -> renderer.streamTo(outputStream));
     }
 
     @Test
@@ -275,11 +292,13 @@ class JsonTest {
         return baos.toString(StandardCharsets.UTF_8);
     }
 
-    private void assertDoesNotThrow(Runnable runnable) {
-        try {
-            runnable.run();
-        } catch (Exception e) {
-            throw new AssertionError("Expected no exception, but got: " + e, e);
+    public static class BrokenBean {
+        public String getFirst() {
+            return "ok";
+        }
+
+        public String getSecond() {
+            throw new IllegalStateException("Simulated getter failure");
         }
     }
 }
