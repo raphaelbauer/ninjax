@@ -43,6 +43,8 @@ public final class NinjaRequestHandler {
     static final String PAYLOAD_TOO_LARGE_TEXT = "Payload too large";
     static final String INTERNAL_SERVER_ERROR_TEXT
             = "Wow. Something really bad happened. Ask the owner of this server if error persists...";
+    static final String SERVICE_UNAVAILABLE_TEXT
+            = "Service unavailable. Too many requests right now, please try again.";
 
     private final RouteFinder routeFinder;
     private final NinjaSessionConverter ninjaSessionConverter;
@@ -139,6 +141,25 @@ public final class NinjaRequestHandler {
         }
         logger.log(Level.SEVERE, "OMG! Something really bad happened. Time to investigate...", throwable);
         return textResponse(Result.SC_500_INTERNAL_SERVER_ERROR, INTERNAL_SERVER_ERROR_TEXT, httpMethod);
+    }
+
+    /**
+     * Tells a client that went away from a real error. An IOException while the response is already being written
+     * almost always means that the client closed the connection (closed browser tab, aborted download). That is
+     * no server bug, so the servers log it at FINE only, instead of a SEVERE entry with stack trace per aborted
+     * request. Unchecked exceptions (e.g. a JSON serialization error in a renderer) are still real errors.
+     *
+     * @param responseStarted true if status and headers were already sent
+     */
+    public static boolean isClientAbort(Throwable throwable, boolean responseStarted) {
+        return responseStarted && throwable instanceof IOException;
+    }
+
+    /**
+     * The response for a request beyond ninja.http.maxConcurrentRequests.
+     */
+    public static ServerResponse serviceUnavailableResponse(String httpMethod) {
+        return textResponse(503, SERVICE_UNAVAILABLE_TEXT, httpMethod);
     }
 
     /**

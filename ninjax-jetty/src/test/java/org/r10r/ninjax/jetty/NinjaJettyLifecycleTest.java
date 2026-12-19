@@ -11,6 +11,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.r10r.ninjax.core.Result;
 import org.r10r.ninjax.core.Router;
@@ -69,6 +73,67 @@ class NinjaJettyLifecycleTest {
 
             // then
             assertThat(exception).hasMessageThat().contains(String.valueOf(first.port()));
+        }
+    }
+
+    @Test
+    void stop_letsARunningRequestFinish() throws Exception {
+        // given a request that takes longer than the old grace period of one second
+        CountDownLatch controllerEntered = new CountDownLatch(1);
+        router.GET("/slow").with(request -> {
+            controllerEntered.countDown();
+            sleep(1500);
+            return Result.ok("finished");
+        });
+        NinjaServer server = new NinjaJetty(router, propertiesWithPort(0));
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            CompletableFuture<HttpResponse<String>> response = client.sendAsync(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/slow")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(controllerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            // when
+            server.stop();
+
+            // then
+            assertThat(response.get(5, TimeUnit.SECONDS).body()).isEqualTo("finished");
+        }
+    }
+
+    @Test
+    void stop_whileAnotherThreadIsStopping_returnsOnlyOnceTheServerIsStopped() throws Exception {
+        // given a running request and another thread (like the shutdown hook) that is stopping the server
+        CountDownLatch controllerEntered = new CountDownLatch(1);
+        AtomicBoolean controllerFinished = new AtomicBoolean(false);
+        router.GET("/slow").with(request -> {
+            controllerEntered.countDown();
+            sleep(1000);
+            controllerFinished.set(true);
+            return Result.ok("finished");
+        });
+        NinjaServer server = new NinjaJetty(router, propertiesWithPort(0));
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            client.sendAsync(HttpRequest.newBuilder(URI.create("http://localhost:" + server.port() + "/slow")).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            assertThat(controllerEntered.await(5, TimeUnit.SECONDS)).isTrue();
+            Thread otherThread = Thread.ofVirtual().start(server::stop);
+            Thread.sleep(200);
+
+            // when
+            server.stop();
+
+            // then code after stop() (e.g. closing the database pools) runs after the request finished
+            assertThat(controllerFinished.get()).isTrue();
+            assertThat(otherThread.join(Duration.ofSeconds(5))).isTrue();
+        }
+    }
+
+    private static void sleep(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
         }
     }
 

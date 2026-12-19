@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.eclipse.jetty.ee10.servlet.FilterHolder;
@@ -23,6 +25,7 @@ import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.http.HttpException;
 import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
+import org.eclipse.jetty.server.handler.GracefulHandler;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 import org.r10r.ninjax.core.HttpOnly;
 import org.r10r.ninjax.core.NinjaCookie;
@@ -38,7 +41,8 @@ import org.r10r.ninjax.core.server.ServerSettings;
 
 /**
  * HTTP server on top of Jetty 12 (ee10 servlets). Handles requests exactly like NinjaHttpServer, both use the
- * NinjaRequestHandler of ninjax-core.
+ * NinjaRequestHandler of ninjax-core. Like there, every request runs on a virtual thread, and requests beyond
+ * ninja.http.maxConcurrentRequests get a 503.
  *
  * The constructor starts the server and returns as soon as it accepts requests. See {@link NinjaServer}.
  */
@@ -50,6 +54,7 @@ public class NinjaJetty implements NinjaServer {
     private final ServerSettings settings;
     private final Server server;
     private final ServerConnector connector;
+    private final Semaphore requestPermits;
 
     /**
      * Starts the server and returns as soon as it accepts requests.
@@ -62,9 +67,16 @@ public class NinjaJetty implements NinjaServer {
 
         NinjaLogo.print();
 
-        this.server = new Server(new QueuedThreadPool(200, 8));
-        // stops the server on Ctrl+C / SIGTERM
+        this.requestPermits = new Semaphore(settings.maxConcurrentRequests());
+
+        // Requests run on virtual threads, like on the JDK server: a request that waits for the database does not
+        // block one of a few hundred platform threads. The platform threads accept connections and read requests.
+        QueuedThreadPool threadPool = new QueuedThreadPool(200, 8);
+        threadPool.setVirtualThreadsExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        this.server = new Server(threadPool);
+        // stops the server on Ctrl+C / SIGTERM. Running requests get the stop timeout to finish.
         server.setStopAtShutdown(true);
+        server.setStopTimeout(settings.shutdownGraceSeconds() * 1000);
 
         this.connector = new ServerConnector(server);
         connector.setPort(settings.port());
@@ -75,7 +87,8 @@ public class NinjaJetty implements NinjaServer {
         // Limits the parts of multipart bodies. Urlencoded bodies are parsed by ninjax-core's FormParser.
         context.setMaxFormKeys(settings.maxFormFields());
         context.addFilter(new FilterHolder(new NinjaServletFilter()), "/*", null);
-        server.setHandler(context);
+        // lets running requests finish when the server stops (up to the stop timeout)
+        server.setHandler(new GracefulHandler(context));
 
         try {
             server.start();
@@ -91,6 +104,10 @@ public class NinjaJetty implements NinjaServer {
         return connector.getLocalPort();
     }
 
+    /**
+     * Stops accepting new requests. Running requests get up to ninja.http.shutdownGraceSeconds to finish.
+     * If another thread is already stopping the server (e.g. the shutdown hook), this waits until it is stopped.
+     */
     @Override
     public void stop() {
         if (server.isStopped()) {
@@ -118,22 +135,36 @@ public class NinjaJetty implements NinjaServer {
             HttpServletResponse httpServletResponse = (HttpServletResponse) servletResponse;
             String httpMethod = httpServletRequest.getMethod();
 
+            if (!requestPermits.tryAcquire()) {
+                writeResponse(httpServletResponse, NinjaRequestHandler.serviceUnavailableResponse(httpMethod));
+                return;
+            }
             try {
                 var request = new JettyServerRequest(httpServletRequest, settings);
                 writeResponse(httpServletResponse, ninjaRequestHandler.handle(request));
             } catch (Throwable t) {
-                ServerResponse errorResponse = NinjaJettyHelper.findHttpException(t)
-                        .map(httpException -> httpExceptionResponse(httpException, httpMethod, t))
-                        .orElseGet(() -> NinjaRequestHandler.errorResponse(t, httpMethod));
-                try {
-                    httpServletResponse.reset(); // drop status, headers and buffered body of the failed response
-                    writeResponse(httpServletResponse, errorResponse);
-                } catch (Throwable e) {
-                    // e.g. when the response was already committed before the error
-                    logger.log(Level.FINE, "I was not able to send the error response. "
-                            + "That may be expected depending on the error", e);
+                if (NinjaRequestHandler.isClientAbort(t, httpServletResponse.isCommitted())) {
+                    logger.log(Level.FINE, "The client closed the connection before the response was complete", t);
+                } else {
+                    sendErrorResponse(httpServletResponse, httpMethod, t);
                 }
+            } finally {
+                requestPermits.release();
             }
+        }
+    }
+
+    private static void sendErrorResponse(HttpServletResponse httpServletResponse, String httpMethod, Throwable t) {
+        ServerResponse errorResponse = NinjaJettyHelper.findHttpException(t)
+                .map(httpException -> httpExceptionResponse(httpException, httpMethod, t))
+                .orElseGet(() -> NinjaRequestHandler.errorResponse(t, httpMethod));
+        try {
+            httpServletResponse.reset(); // drop status, headers and buffered body of the failed response
+            writeResponse(httpServletResponse, errorResponse);
+        } catch (Throwable e) {
+            // e.g. when the response was already committed before the error
+            logger.log(Level.FINE, "I was not able to send the error response. "
+                    + "That may be expected depending on the error", e);
         }
     }
 

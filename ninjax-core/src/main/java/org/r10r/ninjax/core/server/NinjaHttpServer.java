@@ -99,14 +99,17 @@ public class NinjaHttpServer implements NinjaServer {
     }
 
     /**
-     * Stops accepting new requests. Running requests get up to one second to finish.
+     * Stops accepting new requests. Running requests get up to ninja.http.shutdownGraceSeconds to finish.
+     * If another thread is already stopping the server (e.g. the shutdown hook), this waits until it is stopped,
+     * so code after stop() (e.g. closing the database pools) never runs while requests are still finishing.
      */
     @Override
     public void stop() {
         if (!stopped.compareAndSet(false, true)) {
+            awaitStopped();
             return;
         }
-        server.stop(1);
+        server.stop((int) Math.min(settings.shutdownGraceSeconds(), Integer.MAX_VALUE));
         executor.shutdown();
         try {
             Runtime.getRuntime().removeShutdownHook(shutdownHook);
@@ -122,6 +125,14 @@ public class NinjaHttpServer implements NinjaServer {
         stopLatch.await();
     }
 
+    private void awaitStopped() {
+        try {
+            stopLatch.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private final class NinjaHandler implements HttpHandler {
 
         @Override
@@ -131,14 +142,10 @@ public class NinjaHttpServer implements NinjaServer {
                 ServerRequest request = new JdkServerRequest(exchange, tempFilesToDelete, settings);
                 writeResponse(exchange, ninjaRequestHandler.handle(request));
             } catch (Throwable t) {
-                ServerResponse errorResponse = NinjaRequestHandler.errorResponse(t, exchange.getRequestMethod());
-                try {
-                    exchange.getResponseHeaders().clear(); // drop headers of the failed response
-                    writeResponse(exchange, errorResponse);
-                } catch (Throwable e) {
-                    // e.g. when the response headers were already sent before the error
-                    logger.log(Level.FINE, "I was not able to send the error response. "
-                            + "That may be expected depending on the error", e);
+                if (NinjaRequestHandler.isClientAbort(t, exchange.getResponseCode() != -1)) {
+                    logger.log(Level.FINE, "The client closed the connection before the response was complete", t);
+                } else {
+                    sendErrorResponse(exchange, t);
                 }
             } finally {
                 for (Path tempFile : tempFilesToDelete) {
@@ -150,6 +157,18 @@ public class NinjaHttpServer implements NinjaServer {
                 }
                 exchange.close();
             }
+        }
+    }
+
+    private static void sendErrorResponse(HttpExchange exchange, Throwable throwable) {
+        ServerResponse errorResponse = NinjaRequestHandler.errorResponse(throwable, exchange.getRequestMethod());
+        try {
+            exchange.getResponseHeaders().clear(); // drop headers of the failed response
+            writeResponse(exchange, errorResponse);
+        } catch (Throwable e) {
+            // e.g. when the response headers were already sent before the error
+            logger.log(Level.FINE, "I was not able to send the error response. "
+                    + "That may be expected depending on the error", e);
         }
     }
 

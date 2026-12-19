@@ -20,6 +20,7 @@ import org.r10r.ninjax.json.Json;
 public class TodoApplication {
 
     public final NinjaServer server;
+    private final NinjaDbHikariProvider ninjaDbHikariProvider;
 
     public TodoApplication(MockableComponents mockableComponents) {
         NinjaJavaLogging.initialize();
@@ -30,7 +31,7 @@ public class TodoApplication {
         // DB configuration
         var ninjaDatasourceConfigProvider = new NinjaDatasourcePropertiesExtractor(ninjaProperties);
         var ninjaFlywayMigrator = new NinjaFlywayMigrator(ninjaDatasourceConfigProvider.get());
-        var ninjaDbHikariProvider = new NinjaDbHikariProvider(ninjaDatasourceConfigProvider.get());
+        this.ninjaDbHikariProvider = new NinjaDbHikariProvider(ninjaDatasourceConfigProvider.get());
         var ninjaJdbiImpl = new NinjaJdbiImpl(ninjaDbHikariProvider.get());
 
         // App wiring
@@ -56,6 +57,17 @@ public class TodoApplication {
             default -> throw new IllegalArgumentException(
                     "Unknown ninja.server '" + serverName + "'. Use 'jdk' or 'jetty'.");
         };
+
+        // Ctrl+C / SIGTERM: first the server (it lets running requests finish), then the database pools
+        Runtime.getRuntime().addShutdownHook(Thread.ofPlatform().unstarted(this::stop));
+    }
+
+    /**
+     * Stops the server, then closes the database pools. Calling it again does nothing.
+     */
+    public void stop() {
+        server.stop();
+        ninjaDbHikariProvider.close();
     }
 
     public TodoApplication() {
